@@ -1,0 +1,12 @@
+Bernice 精简交付
+
+1. 在 Unity 中双击导入 unitypackage，保留包内全部文件。
+2. 把 Assets/Bernice/Bernice.prefab 拖进场景。
+3. 运行后，在 BerniceSixExpressions 组件中选择六组表情。
+4. 勾选 BernicePlayback 的 Speaking Demo，可播放无声讲解动画。
+
+包含：人物、衣服、低马尾、收小后的黑色鞋子、骨架、六组表情及12秒讲解动画。
+默认配置：Unity 2022.3，Built-in 渲染管线。URP 可执行 Tools > Bernice > Adapt Materials to Current Pipeline。HDRP 材质需要单独适配。
+
+头发为转换后的网格近似，非原生 Groom，不含毛发物理。鞋子为脚骨刚性蒙皮，未做脚趾弯曲。材质按当前预览搭配；效果会受项目灯光影响。
+骨架采用 Generic，可播放包内讲解动画；未配置 Humanoid 动作重定向。模型面数较高，未做移动端减面和 LOD。

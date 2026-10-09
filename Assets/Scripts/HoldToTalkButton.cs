@@ -1,260 +1,379 @@
-using System;
+
 using System.Collections;
-using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
+using TMPro;
 
-public class HoldToTalkButton : MonoBehaviour,
-    IPointerDownHandler,
-    IPointerUpHandler,
-    IPointerExitHandler
+public class HoldToTalkButton : MonoBehaviour
 {
-    [Header("业务引用")]
-    [SerializeField] private BaiduSpeechToText baiduSTT;
-    [SerializeField] private NPCInteraction npcInteraction;
-    [SerializeField] private TMP_Text statusText;
+    [Header("组件引用")]
+    public WOV voiceWake;
+    public BaiduSpeechToText baiduSTT;
+    public NPCInteraction npcInteraction;
+    public TMP_Text statusText;
 
-    [Header("录音配置")]
-    [SerializeField, Range(2, 59)]
-    private int maxRecordSeconds = 15;
+    [Header("录音设置")]
+    public int sampleRate = 16000;
+    public int maxRecordSeconds = 15;
+    public float wakeDelay = 0.5f;
+    public float restartDelay = 1.5f;
 
-    [SerializeField]
-    private float minRecordSeconds = 0.3f;
+    [Header("静音检测设置")]
+    [Tooltip("声音音量超过这个值，认为开始说话")]
+    [Range(0.001f, 0.1f)]
+    public float speechThreshold = 0.015f;
 
-    private const int SampleRate = 16000;
+    [Tooltip("连续静音多久后结束录音")]
+    [Range(0.3f, 3f)]
+    public float silenceDuration = 1.2f;
+
+    [Tooltip("唤醒后等待用户开口的最长时间")]
+    public float speechStartTimeout = 5f;
+
+    [Tooltip("每次检测的音频窗口长度")]
+    public float checkInterval = 0.1f;
+
+    [Tooltip("至少录制多长时间才允许结束")]
+    public float minRecordSeconds = 0.5f;
+
+    private bool isRecording = false;
+    private bool isProcessing = false;
 
     private AudioClip recordingClip;
-    private AudioClip recognizingClip;
+    private Coroutine recordingCoroutine;
 
-    private bool isRecording;
-    private bool isRecognizing;
-
-    private Coroutine limitCoroutine;
-    private Coroutine timeoutCoroutine;
-    private int requestId;
-
-    // 按下按钮：开始录音
-    public void OnPointerDown(PointerEventData eventData)
+    private void Start()
     {
-        if (eventData.button !=
-            PointerEventData.InputButton.Left)
+        if (voiceWake == null ||
+            baiduSTT == null ||
+            npcInteraction == null)
+        {
+            Debug.LogError("语音系统组件没有绑定完整！");
+            SetStatus("语音组件未绑定");
             return;
+        }
 
-        StartRecording();
+        // 注册唤醒词回调
+        voiceWake.OnBindAwakeCallBack(OnWakeWordDetected);
+
+        SetStatus("等待唤醒：伯尼斯");
+        voiceWake.StartRecognizer();
     }
 
-    // 松开按钮：结束录音并提交识别
-    public void OnPointerUp(PointerEventData eventData)
+    private void OnWakeWordDetected(string keyword)
     {
-        if (eventData.button !=
-            PointerEventData.InputButton.Left)
+        // 避免录音或识别过程中重复触发
+        if (isRecording || isProcessing)
             return;
 
-        FinishRecording(true);
+        Debug.Log("检测到唤醒词：" + keyword);
+
+        voiceWake.StopRecognizer();
+
+        if (recordingCoroutine != null)
+            StopCoroutine(recordingCoroutine);
+
+        recordingCoroutine = StartCoroutine(RecordWithSilenceDetection());
     }
 
-    // 手指或鼠标移出按钮：取消录音
-    public void OnPointerExit(PointerEventData eventData)
+    private IEnumerator RecordWithSilenceDetection()
     {
-        if (isRecording)
-            FinishRecording(false);
-    }
+        yield return new WaitForSeconds(wakeDelay);
 
-    private void StartRecording()
-    {
-        if (isRecording || isRecognizing)
-            return;
-
-        if (baiduSTT == null || npcInteraction == null)
-        {
-            SetStatus("语音模块引用未配置");
-            return;
-        }
-
-        if (Microphone.devices.Length == 0)
-        {
-            SetStatus("没有检测到麦克风");
-            return;
-        }
-
-        try
-        {
-            recordingClip = Microphone.Start(
-                null,
-                false,
-                maxRecordSeconds,
-                SampleRate
-            );
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError(ex);
-            SetStatus("麦克风启动失败");
-            return;
-        }
+        recordingClip = Microphone.Start(
+            null,
+            false,
+            maxRecordSeconds,
+            sampleRate
+        );
 
         if (recordingClip == null)
         {
-            SetStatus("无法开始录音");
-            return;
+            Debug.LogError("麦克风启动失败！");
+            SetStatus("麦克风启动失败");
+            RestartWake();
+            yield break;
+        }
+
+        // 等待麦克风开始产生数据
+        float microphoneWait = 0f;
+
+        while (Microphone.GetPosition(null) <= 0 &&
+               microphoneWait < 3f)
+        {
+            microphoneWait += Time.deltaTime;
+            yield return null;
+        }
+
+        if (Microphone.GetPosition(null) <= 0)
+        {
+            Microphone.End(null);
+            Destroy(recordingClip);
+            recordingClip = null;
+
+            SetStatus("麦克风没有收到音频");
+            RestartWake();
+            yield break;
         }
 
         isRecording = true;
 
-        SetStatus("正在聆听...松开后发送");
+        SetStatus("请说话……");
+        Debug.Log("开始录音，正在检测静音");
 
-        // 在麦克风自动停止前结束录音
-        limitCoroutine = StartCoroutine(RecordLimit());
-    }
+        float recordingTime = 0f;
+        float silenceTime = 0f;
+        bool speechStarted = false;
 
-    private IEnumerator RecordLimit()
-    {
-        yield return new WaitForSecondsRealtime(
-            maxRecordSeconds - 0.2f
+        int windowFrames = Mathf.Max(
+            1,
+            Mathf.RoundToInt(sampleRate * checkInterval)
         );
 
-        if (isRecording)
-            FinishRecording(true);
-    }
+        while (recordingTime < maxRecordSeconds)
+        {
+            yield return new WaitForSeconds(checkInterval);
 
-    private void FinishRecording(bool shouldSend)
-    {
-        if (!isRecording)
-            return;
+            recordingTime += checkInterval;
+
+            int micPosition = Microphone.GetPosition(null);
+
+            if (micPosition <= 0)
+                continue;
+
+            float rms = GetRecentRMS(
+                recordingClip,
+                micPosition,
+                windowFrames
+            );
+
+            // 先判断用户是否真正开口
+            if (!speechStarted)
+            {
+                if (rms >= speechThreshold)
+                {
+                    speechStarted = true;
+                    silenceTime = 0f;
+
+                    SetStatus("正在聆听……");
+                    Debug.Log("检测到用户开始说话");
+                }
+                else if (recordingTime >= speechStartTimeout)
+                {
+                    Debug.Log("等待开口超时");
+                    break;
+                }
+            }
+            else
+            {
+                // 已经说过话后，才开始累计静音时长
+                if (rms < speechThreshold)
+                {
+                    silenceTime += checkInterval;
+                }
+                else
+                {
+                    silenceTime = 0f;
+                }
+
+                if (recordingTime >= minRecordSeconds &&
+                    silenceTime >= silenceDuration)
+                {
+                    Debug.Log("检测到持续静音，结束录音");
+                    break;
+                }
+            }
+        }
+
+        // 先获取实际录音位置，再停止麦克风
+        int recordedFrames = Microphone.GetPosition(null);
+        Microphone.End(null);
 
         isRecording = false;
 
-        if (limitCoroutine != null)
+        // 没有检测到用户说话
+        if (!speechStarted)
         {
-            StopCoroutine(limitCoroutine);
-            limitCoroutine = null;
+            Debug.Log("没有检测到有效语音");
+            Destroy(recordingClip);
+            recordingClip = null;
+
+            SetStatus("没有听到语音，请重新唤醒");
+            RestartWake();
+            yield break;
         }
 
-        int recordedFrames = Microphone.GetPosition(null);
-
-        Microphone.End(null);
-
-        AudioClip source = recordingClip;
-        recordingClip = null;
-
-        if (source == null)
-            return;
-
-        if (!shouldSend)
-        {
-            Destroy(source);
-            SetStatus("已取消录音");
-            return;
-        }
-
+        // 录音长度保护
         recordedFrames = Mathf.Clamp(
-            recordedFrames, 0, source.samples
+            recordedFrames,
+            0,
+            recordingClip.samples
         );
 
-        float duration =
-            recordedFrames / (float)source.frequency;
-
-        if (duration < minRecordSeconds)
+        if (recordedFrames <= 0)
         {
-            Destroy(source);
-            SetStatus("录音时间太短");
-            return;
+            Destroy(recordingClip);
+            recordingClip = null;
+
+            SetStatus("录音为空");
+            RestartWake();
+            yield break;
         }
 
-        // 提取实际录音长度
-        int channels = source.channels;
+        // 裁剪掉录音片段末尾未使用的部分
+        AudioClip finalClip = TrimClip(recordingClip, recordedFrames);
 
-        float[] samples =
-            new float[recordedFrames * channels];
+        Destroy(recordingClip);
+        recordingClip = null;
 
-        if (!source.GetData(samples, 0))
+        if (finalClip == null)
         {
-            Destroy(source);
-            SetStatus("无法读取录音数据");
-            return;
+            SetStatus("录音处理失败");
+            RestartWake();
+            yield break;
+        }
+
+        isProcessing = true;
+        SetStatus("正在识别语音……");
+
+        Debug.Log("录音结束，开始调用百度语音识别");
+
+        // 调用你原有的百度语音识别
+        baiduSTT.SpeechToText(finalClip, text =>
+        {
+            if (this == null)
+            {
+                Destroy(finalClip);
+                return;
+            }
+
+            Destroy(finalClip);
+
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                Debug.Log("语音识别结果：" + text);
+
+                SetStatus("数字人正在回答……");
+                npcInteraction.SubmitDialogue(text);
+            }
+            else
+            {
+                Debug.LogWarning("语音识别没有返回有效文字");
+                SetStatus("没有识别到内容");
+            }
+
+            isProcessing = false;
+            Invoke(nameof(RestartWake), restartDelay);
+        });
+
+        recordingCoroutine = null;
+    }
+
+    // 获取麦克风最近一小段音频的 RMS 音量
+    private float GetRecentRMS(
+        AudioClip clip,
+        int micPosition,
+        int windowFrames)
+    {
+        if (clip == null)
+            return 0f;
+
+        int channels = clip.channels;
+        int clipFrames = clip.samples;
+
+        windowFrames = Mathf.Clamp(
+            windowFrames,
+            1,
+            clipFrames
+        );
+
+        int startFrame =
+            (micPosition - windowFrames + clipFrames) % clipFrames;
+
+        int firstFrames = Mathf.Min(
+            windowFrames,
+            clipFrames - startFrame
+        );
+
+        int secondFrames = windowFrames - firstFrames;
+
+        float sumSquares = 0f;
+        int valueCount = windowFrames * channels;
+
+        // 读取环形录音缓冲区第一段
+        float[] firstData = new float[firstFrames * channels];
+
+        if (!clip.GetData(firstData, startFrame))
+            return 0f;
+
+        for (int i = 0; i < firstData.Length; i++)
+        {
+            sumSquares += firstData[i] * firstData[i];
+        }
+
+        // 如果跨过缓冲区末尾，再读取第二段
+        if (secondFrames > 0)
+        {
+            float[] secondData = new float[secondFrames * channels];
+
+            if (!clip.GetData(secondData, 0))
+                return 0f;
+
+            for (int i = 0; i < secondData.Length; i++)
+            {
+                sumSquares += secondData[i] * secondData[i];
+            }
+        }
+
+        return Mathf.Sqrt(sumSquares / valueCount);
+    }
+
+    // 将录音裁剪成实际录制的长度
+    private AudioClip TrimClip(AudioClip source, int frames)
+    {
+        if (source == null || frames <= 0)
+            return null;
+
+        frames = Mathf.Clamp(frames, 1, source.samples);
+
+        int channels = source.channels;
+        float[] data = new float[frames * channels];
+
+        if (!source.GetData(data, 0))
+        {
+            Debug.LogError("读取录音数据失败");
+            return null;
         }
 
         AudioClip trimmedClip = AudioClip.Create(
-            "PlayerSpeech",
-            recordedFrames,
+            "TrimmedRecording",
+            frames,
             channels,
             source.frequency,
             false
         );
 
-        trimmedClip.SetData(samples, 0);
-
-        Destroy(source);
-
-        BeginRecognition(trimmedClip);
-    }
-
-    private void BeginRecognition(AudioClip clip)
-    {
-        isRecognizing = true;
-        recognizingClip = clip;
-
-        int id = ++requestId;
-
-        SetStatus("正在识别语音...");
-
-        timeoutCoroutine =
-            StartCoroutine(RecognitionTimeout(id));
-
-        baiduSTT.SpeechToText(clip, text =>
+        if (!trimmedClip.SetData(data, 0))
         {
-            // 忽略过期或已取消的结果
-            if (id != requestId)
-                return;
-
-            isRecognizing = false;
-
-            if (timeoutCoroutine != null)
-            {
-                StopCoroutine(timeoutCoroutine);
-                timeoutCoroutine = null;
-            }
-
-            if (recognizingClip != null)
-            {
-                Destroy(recognizingClip);
-                recognizingClip = null;
-            }
-
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                SetStatus("没有识别到有效语音");
-                return;
-            }
-
-            SetStatus("识别结果：" + text);
-
-            Debug.Log("玩家语音：" + text);
-
-            // 进入已有的 DeepSeek 对话流程
-            npcInteraction.SubmitDialogue(text);
-        });
-    }
-
-    private IEnumerator RecognitionTimeout(int id)
-    {
-        // 防止百度请求失败后一直锁住按钮
-        yield return new WaitForSecondsRealtime(60f);
-
-        if (id != requestId || !isRecognizing)
-            yield break;
-
-        requestId++;
-        isRecognizing = false;
-        timeoutCoroutine = null;
-
-        if (recognizingClip != null)
-        {
-            Destroy(recognizingClip);
-            recognizingClip = null;
+            Destroy(trimmedClip);
+            Debug.LogError("写入裁剪后的录音失败");
+            return null;
         }
 
-        SetStatus("语音识别超时，请重试");
+        return trimmedClip;
+    }
+
+    private void RestartWake()
+    {
+        if (this == null || voiceWake == null)
+            return;
+
+        if (isRecording || isProcessing)
+            return;
+
+        SetStatus("等待唤醒词：伯尼斯");
+        voiceWake.StartRecognizer();
+
+        Debug.Log("重新开启唤醒词监听");
     }
 
     private void SetStatus(string message)
@@ -265,8 +384,26 @@ public class HoldToTalkButton : MonoBehaviour,
 
     private void OnDisable()
     {
-        // 被关闭时停止尚未完成的录音
-        if (isRecording)
-            FinishRecording(false);
+        CancelInvoke();
+
+        if (recordingCoroutine != null)
+        {
+            StopCoroutine(recordingCoroutine);
+            recordingCoroutine = null;
+        }
+
+        if (Microphone.IsRecording(null))
+            Microphone.End(null);
+
+        isRecording = false;
+
+        if (recordingClip != null)
+        {
+            Destroy(recordingClip);
+            recordingClip = null;
+        }
+
+        if (voiceWake != null)
+            voiceWake.StopRecognizer();
     }
 }

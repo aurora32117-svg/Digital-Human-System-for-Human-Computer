@@ -1,23 +1,23 @@
+
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 
 public class DialogueManager : MonoBehaviour
 {
     // =========================
-    // API 配置
+    // Ollama API 配置
     // =========================
 
-    [Header("API Settings")]
-    public string apiKey = "";
-
-    public string modelName = "deepseek-chat";
+    [Header("Ollama Settings")]
+    public string modelName = "deepseek-r1:1.5b";
 
     [SerializeField]
     private string apiUrl =
-        "https://api.deepseek.com/v1/chat/completions";
-
+        "http://localhost:11434/api/chat";
 
     // =========================
     // 对话参数
@@ -27,29 +27,26 @@ public class DialogueManager : MonoBehaviour
     [Range(0, 2)]
     public float temperature = 0.7f;
 
-    [Range(1, 1000)]
-    public int maxTokens = 300;
+    [Range(1, 2000)]
+    public int maxTokens = 500;
 
     private bool isStream = false;
-
 
     // =========================
     // 角色设定
     // =========================
 
-    [System.Serializable]
+    [Serializable]
     public class NPCCharacter
     {
-        public string name;
+        public string name = "Bernice";
 
         [TextArea(3, 10)]
         public string personalityPrompt =
             "你是Bernice，一名温柔、亲切、专业的数字人助手，擅长Unity和数字媒体技术。";
     }
 
-    [SerializeField]
-    public NPCCharacter npcCharacter;
-
+    public NPCCharacter npcCharacter = new NPCCharacter();
 
     // =========================
     // 回调
@@ -62,705 +59,333 @@ public class DialogueManager : MonoBehaviour
         bool isSuccess
     );
 
-
-    // =========================================================
+    // =========================
     // 发送对话请求
-    // =========================================================
+    // 保留原来的公开方法
+    // =========================
 
     public void SendDialogueRequest(
         string userMessage,
         DialogueCallback callback)
     {
         StartCoroutine(
-            ProcessDialogueRequest(
-                userMessage,
-                callback
-            )
+            ProcessDialogueRequest(userMessage, callback)
         );
     }
 
-
-    // =========================================================
-    // 请求 DeepSeek
-    // =========================================================
+    // =========================
+    // Ollama 请求与处理
+    // =========================
 
     private IEnumerator ProcessDialogueRequest(
         string userInput,
         DialogueCallback callback)
     {
-        // =====================================================
-        // System Prompt
-        // =====================================================
+        if (string.IsNullOrWhiteSpace(userInput))
+        {
+            callback?.Invoke(
+                "请输入问题。",
+                "idle",
+                "friendly_smile",
+                false
+            );
+            yield break;
+        }
+
+        if (npcCharacter == null)
+        {
+            Debug.LogWarning("NPCCharacter 未设置，使用默认角色设定。");
+            npcCharacter = new NPCCharacter();
+        }
 
         string promptContent =
             npcCharacter.personalityPrompt
             +
-            @"
+            "\n\n你必须使用简体中文回答。"
+            +
+            "\n你必须只输出一个合法JSON对象，不要输出Markdown代码块或其他文字。"
+            +
+            "\nJSON格式："
+            +
+            "\n{\"reply\":\"回答\",\"action\":\"idle\",\"expression\":\"explaining\"}"
+            +
+            "\n\naction只能是：idle、waving、bowing。"
+            +
+            "\nexpression只能是：friendly_smile、explaining、listening、questioning、reassuring、farewell。"
+            +
+            "\n\n场景规则："
+            +
+            "\n打招呼：waving + friendly_smile。"
+            +
+            "\n告别：waving + farewell。"
+            +
+            "\n感谢：bowing + reassuring。"
+            +
+            "\n用户提问：idle + questioning。"
+            +
+            "\n回答知识问题：idle + explaining。"
+            +
+            "\n普通交流：idle + listening。"
+            +
+            "\nreply控制在1至2句话，80个汉字以内。"
+            +
+            "\n只回答核心问题，不要展开或重复问题。"
+            +
+            "\n不要使用happy、sad、angry等情绪标签。"
+            +
+            "\n所有字段都必须存在，所有字段的值都必须是字符串。";
 
-你必须只输出合法JSON，不要输出Markdown、解释、思考过程或其他文字。
-
-JSON格式：
-{""reply"":""回答"",""action"":""idle"",""expression"":""explaining""}
-
-action只能是：
-idle、waving、bowing
-
-expression只能是：
-friendly_smile、explaining、listening、questioning、reassuring、farewell
-
-场景规则：
-打招呼 → waving + friendly_smile
-告别 → waving + farewell
-感谢 → bowing + reassuring
-用户提问 → idle + questioning
-回答知识问题 → idle + explaining
-普通交流 → idle + listening
-
-reply必须严格控制为1-2句话，80字以内。
-只回答用户最核心的问题，不要展开、不要重复问题、不要添加无关内容。
-
-不要使用happy、sad、angry等情绪标签。
-";
-
-
-        // =====================================================
-        // 构建消息
-        // =====================================================
-
-        List<Message> messages =
-            new List<Message>
+        List<Message> messages = new List<Message>
+        {
+            new Message
             {
-                new Message
-                {
-                    role = "system",
-                    content = promptContent
-                },
-
-                new Message
-                {
-                    role = "user",
-                    content = userInput
-                }
-            };
-
-
-        // =====================================================
-        // 构建请求
-        // =====================================================
-
-        ChatRequest requestBody =
-            new ChatRequest
+                role = "system",
+                content = promptContent
+            },
+            new Message
             {
-                model = modelName,
-                messages = messages,
+                role = "user",
+                content = userInput
+            }
+        };
+
+        OllamaRequest requestBody = new OllamaRequest
+        {
+            model = modelName,
+            messages = messages,
+            stream = isStream,
+            format = "json",
+            options = new OllamaOptions
+            {
                 temperature = temperature,
-                max_tokens = maxTokens,
-                stream = isStream,
+                num_predict = maxTokens
+            }
+        };
 
-                response_format =
-                    new ResponseFormat
-                    {
-                        type = "json_object"
-                    }
-            };
+        string jsonBody = JsonUtility.ToJson(requestBody);
 
+        Debug.Log("========== 发送 Ollama 请求 ==========");
+        Debug.Log("Model: " + modelName);
+        Debug.Log("URL: " + apiUrl);
+        Debug.Log("请求内容：" + jsonBody);
 
-        // =====================================================
-        // 转换 JSON
-        // =====================================================
+        byte[] bodyRaw = Encoding.UTF8.GetBytes(jsonBody);
 
-        string jsonBody =
-            JsonUtility.ToJson(requestBody);
-
-
-        Debug.Log(
-            "========== 发送 DeepSeek 请求 =========="
-        );
-
-        Debug.Log(
-            "Model：" + modelName
-        );
-
-        Debug.Log(
-            "Max Tokens：" + maxTokens
-        );
-
-        Debug.Log(
-            "请求内容：" + jsonBody
-        );
-
-        Debug.Log(
-            "========================================"
-        );
-
-
-        // =====================================================
-        // 发送请求
-        // =====================================================
-
-        UnityWebRequest request =
-            CreateWebRequest(jsonBody);
-
-        yield return request.SendWebRequest();
-
-
-        // =====================================================
-        // 输出原始返回
-        // =====================================================
-
-        Debug.Log(
-            "========== DeepSeek 返回 =========="
-        );
-
-        Debug.Log(
-            "HTTP状态码：" +
-            request.responseCode
-        );
-
-        Debug.Log(
-            "请求结果：" +
-            request.result
-        );
-
-        Debug.Log(
-            "原始返回："
-        );
-
-        Debug.Log(
-            request.downloadHandler.text
-        );
-
-        Debug.Log(
-            "=================================="
-        );
-
-
-        // =====================================================
-        // HTTP 错误处理
-        // =====================================================
-
-        if (IsRequestError(request))
+        using (UnityWebRequest request =
+            new UnityWebRequest(apiUrl, "POST"))
         {
-            HandleRequestError(
-                request,
-                callback
+            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
+            request.downloadHandler = new DownloadHandlerBuffer();
+            request.SetRequestHeader(
+                "Content-Type",
+                "application/json"
             );
 
-            yield break;
-        }
+            // 本地模型首次加载可能较慢
+            request.timeout = 180;
 
+            yield return request.SendWebRequest();
 
-        // =====================================================
-        // 解析 DeepSeek API 返回
-        // =====================================================
+            string rawResponse =
+                request.downloadHandler != null
+                ? request.downloadHandler.text
+                : "";
 
-        AIResponse response =
-            ParseResponse(
-                request.downloadHandler.text
-            );
+            Debug.Log("========== Ollama 返回 ==========");
+            Debug.Log("HTTP状态码：" + request.responseCode);
+            Debug.Log("请求结果：" + request.result);
+            Debug.Log("原始返回：" + rawResponse);
 
+            if (request.result != UnityWebRequest.Result.Success)
+            {
+                string errorMessage =
+                    "Ollama 请求失败：" + request.error;
 
-        if (
-            response == null ||
-            response.choices == null ||
-            response.choices.Length == 0
-        )
-        {
-            Debug.LogError(
-                "DeepSeek API 返回结构无效。"
-            );
+                if (request.responseCode == 404)
+                {
+                    errorMessage =
+                        "接口或模型不存在，请检查 Ollama 地址和模型名称。";
+                }
+                else if (request.responseCode == 400)
+                {
+                    errorMessage =
+                        "请求参数错误，请检查模型名称和请求格式。";
+                }
 
-            callback?.Invoke(
-                "（AI返回内容无效）",
-                "idle",
-                "friendly_smile",
-                false
-            );
+                Debug.LogError(errorMessage);
 
-            yield break;
-        }
-
-
-        // =====================================================
-        // 获取 Choice
-        // =====================================================
-
-        Choice choice =
-            response.choices[0];
-
-
-        if (
-            choice == null ||
-            choice.message == null
-        )
-        {
-            Debug.LogError(
-                "DeepSeek 返回的 message 为空。"
-            );
-
-            callback?.Invoke(
-                "（AI返回内容为空）",
-                "idle",
-                "friendly_smile",
-                false
-            );
-
-            yield break;
-        }
-
-
-        // =====================================================
-        // 检查 finish_reason
-        // =====================================================
-
-        Debug.Log(
-            "DeepSeek finish_reason：" +
-            choice.finish_reason
-        );
-
-
-        if (
-            choice.finish_reason == "length"
-        )
-        {
-            Debug.LogWarning(
-                "DeepSeek 输出达到 max_tokens 限制，JSON可能被截断。"
-            );
-        }
-
-
-        // =====================================================
-        // 获取 AI 返回的 JSON
-        // =====================================================
-
-        string jsonContent =
-            choice.message.content;
-
-
-        if (
-            string.IsNullOrEmpty(jsonContent)
-        )
-        {
-            Debug.LogError(
-                "DeepSeek 返回的 content 为空。"
-            );
-
-            callback?.Invoke(
-                "（AI没有返回有效内容）",
-                "idle",
-                "friendly_smile",
-                false
-            );
-
-            yield break;
-        }
-
-
-        jsonContent =
-            jsonContent.Trim();
-
-
-        Debug.Log(
-            "========== DeepSeek JSON =========="
-        );
-
-        Debug.Log(
-            jsonContent
-        );
-
-        Debug.Log(
-            "==================================="
-        );
-
-
-        // =====================================================
-        // 解析 AICommand
-        // =====================================================
-
-        AICommand aiCommand = null;
-
-
-        try
-        {
-            aiCommand =
-                JsonUtility.FromJson<AICommand>(
-                    jsonContent
+                callback?.Invoke(
+                    "（本地模型请求失败，请检查 Ollama 是否正在运行。）",
+                    "idle",
+                    "friendly_smile",
+                    false
                 );
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError(
-                "解析 AICommand 失败：" +
-                e.Message
-            );
 
-            Debug.LogError(
-                "导致解析失败的 JSON：\n" +
-                jsonContent
-            );
-        }
+                yield break;
+            }
 
+            // Ollama 的返回结构与 DeepSeek 云端 API 不同
+            OllamaResponse response = null;
 
-        // =====================================================
-        // 检查 AICommand
-        // =====================================================
+            try
+            {
+                response =
+                    JsonUtility.FromJson<OllamaResponse>(
+                        rawResponse
+                    );
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("解析 Ollama 返回失败：" + e.Message);
+            }
 
-        if (
-            aiCommand == null
-        )
-        {
-            Debug.LogWarning(
-                "DeepSeek JSON 内容无效。"
-            );
+            if (response == null ||
+                response.message == null ||
+                string.IsNullOrWhiteSpace(response.message.content))
+            {
+                Debug.LogError("Ollama 没有返回有效的 message.content。");
+
+                callback?.Invoke(
+                    "（本地模型没有返回有效内容。）",
+                    "idle",
+                    "friendly_smile",
+                    false
+                );
+
+                yield break;
+            }
+
+            string jsonContent =
+                response.message.content.Trim();
+            Debug.Log("========== 模型原始 JSON 开始 ==========");
+            Debug.Log(jsonContent);
+            Debug.Log("========== 模型原始 JSON 结束 ==========");
+            Debug.Log("生成是否结束：" + response.done);
+            Debug.Log("结束原因：" + response.done_reason);
+
+            Debug.Log("========== AICommand JSON ==========");
+            Debug.Log(jsonContent);
+
+            AICommand aiCommand = null;
+
+            jsonContent = jsonContent
+    .Replace("```json", "")
+    .Replace("```JSON", "")
+    .Replace("```", "")
+    .Trim();
+
+            try
+            {
+                aiCommand = JsonUtility.FromJson<AICommand>(jsonContent);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("AICommand JSON 解析失败：" + e.Message);
+                Debug.LogError("模型原始输出：\n" + jsonContent);
+            }
+
+            // 检查 reply 是否有效
+            if (aiCommand == null ||
+                string.IsNullOrWhiteSpace(aiCommand.reply))
+            {
+                Debug.LogError(
+                    "模型返回的 JSON 缺少有效的 reply。原始内容：\n"
+                    + jsonContent
+                );
+
+                callback?.Invoke(
+                    "抱歉，我刚才没有组织好语言，请再问我一次。",
+                    "idle",
+                    "friendly_smile",
+                    false
+                );
+
+                yield break;
+            }
+
+            // 限制动作名称，避免模型输出不存在的动作
+            if (aiCommand.action != "idle" &&
+                aiCommand.action != "waving" &&
+                aiCommand.action != "bowing")
+            {
+                aiCommand.action = "idle";
+            }
+
+            // 限制表情名称，避免无法匹配已有表情
+            if (aiCommand.expression != "friendly_smile" &&
+                aiCommand.expression != "explaining" &&
+                aiCommand.expression != "listening" &&
+                aiCommand.expression != "questioning" &&
+                aiCommand.expression != "reassuring" &&
+                aiCommand.expression != "farewell")
+            {
+                aiCommand.expression = "friendly_smile";
+            }
+
+            Debug.Log("AI回答：" + aiCommand.reply);
+            Debug.Log("AI动作：" + aiCommand.action);
+            Debug.Log("AI表情：" + aiCommand.expression);
 
             callback?.Invoke(
-                "（AI返回的JSON无效）",
-                "idle",
-                "friendly_smile",
-                false
+                aiCommand.reply,
+                aiCommand.action,
+                aiCommand.expression,
+                true
             );
-
-            yield break;
-        }
-
-
-        // =====================================================
-        // 检查 reply
-        // =====================================================
-
-        if (
-            string.IsNullOrEmpty(
-                aiCommand.reply
-            )
-        )
-        {
-            Debug.LogWarning(
-                "AICommand.reply为空。"
-            );
-
-            callback?.Invoke(
-                "（AI没有生成回答）",
-                "idle",
-                "friendly_smile",
-                false
-            );
-
-            yield break;
-        }
-
-
-        // =====================================================
-        // 检查 action
-        // =====================================================
-
-        if (
-            string.IsNullOrEmpty(
-                aiCommand.action
-            )
-        )
-        {
-            aiCommand.action =
-                "idle";
-        }
-
-
-        // =====================================================
-        // 检查 expression
-        // =====================================================
-
-        if (
-            string.IsNullOrEmpty(
-                aiCommand.expression
-            )
-        )
-        {
-            aiCommand.expression =
-                "friendly_smile";
-        }
-
-
-        // =====================================================
-        // 输出最终结果
-        // =====================================================
-
-        Debug.Log(
-            "========== AICommand =========="
-        );
-
-        Debug.Log(
-            "AI回答：" +
-            aiCommand.reply
-        );
-
-        Debug.Log(
-            "AI动作：" +
-            aiCommand.action
-        );
-
-        Debug.Log(
-            "AI表情：" +
-            aiCommand.expression
-        );
-
-        Debug.Log(
-            "==============================="
-        );
-
-
-        // =====================================================
-        // 返回 NPCInteraction
-        // =====================================================
-
-        callback?.Invoke(
-            aiCommand.reply,
-            aiCommand.action,
-            aiCommand.expression,
-            true
-        );
-    }
-
-
-    // =========================================================
-    // 创建请求
-    // =========================================================
-
-    private UnityWebRequest CreateWebRequest(
-        string jsonBody)
-    {
-        byte[] bodyRaw =
-            System.Text.Encoding.UTF8.GetBytes(
-                jsonBody
-            );
-
-
-        UnityWebRequest request =
-            new UnityWebRequest(
-                apiUrl,
-                "POST"
-            );
-
-
-        request.uploadHandler =
-            new UploadHandlerRaw(
-                bodyRaw
-            );
-
-
-        request.downloadHandler =
-            new DownloadHandlerBuffer();
-
-
-        request.SetRequestHeader(
-            "Content-Type",
-            "application/json"
-        );
-
-
-        request.SetRequestHeader(
-            "Authorization",
-            $"Bearer {apiKey}"
-        );
-
-
-        request.SetRequestHeader(
-            "Accept",
-            "application/json"
-        );
-
-
-        return request;
-    }
-
-
-    // =========================================================
-    // 请求错误判断
-    // =========================================================
-
-    private bool IsRequestError(
-        UnityWebRequest request)
-    {
-        return
-            request.result ==
-                UnityWebRequest.Result.ConnectionError
-            ||
-            request.result ==
-                UnityWebRequest.Result.ProtocolError
-            ||
-            request.result ==
-                UnityWebRequest.Result.DataProcessingError;
-    }
-
-
-    // =========================================================
-    // 请求错误处理
-    // =========================================================
-
-    private void HandleRequestError(
-        UnityWebRequest request,
-        DialogueCallback callback)
-    {
-        if (
-            request.responseCode == 429
-        )
-        {
-            callback?.Invoke(
-                "（请求超过配额限制，请稍后再试）",
-                "idle",
-                "friendly_smile",
-                false
-            );
-
-            return;
-        }
-
-
-        if (
-            request.responseCode == 401
-        )
-        {
-            callback?.Invoke(
-                "（未填写正确的Key）",
-                "idle",
-                "friendly_smile",
-                false
-            );
-
-            return;
-        }
-
-
-        if (
-            request.responseCode == 400
-        )
-        {
-            callback?.Invoke(
-                "（请求参数错误）",
-                "idle",
-                "friendly_smile",
-                false
-            );
-
-            return;
-        }
-
-
-        callback?.Invoke(
-            $"（通讯中断，错误代码为{request.responseCode}）",
-            "idle",
-            "friendly_smile",
-            false
-        );
-    }
-
-
-    // =========================================================
-    // API JSON解析
-    // =========================================================
-
-    private AIResponse ParseResponse(
-        string jsonResponse)
-    {
-        try
-        {
-            return JsonUtility.FromJson<AIResponse>(
-                jsonResponse
-            );
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError(
-                "解析 DeepSeek API 返回数据失败：" +
-                e.Message
-            );
-
-            Debug.LogError(
-                "API原始JSON：\n" +
-                jsonResponse
-            );
-
-            return null;
         }
     }
 
+    // =========================
+    // Ollama 请求数据结构
+    // =========================
 
-    // =========================================================
-    // DeepSeek 请求结构
-    // =========================================================
-
-    [System.Serializable]
-    private class ChatRequest
+    [Serializable]
+    private class OllamaRequest
     {
         public string model;
-
         public List<Message> messages;
-
-        public float temperature;
-
-        public int max_tokens;
-
         public bool stream;
-
-        public ResponseFormat response_format;
+        public string format;
+        public OllamaOptions options;
     }
 
-
-    // =========================================================
-    // Response Format
-    // =========================================================
-
-    [System.Serializable]
-    private class ResponseFormat
+    [Serializable]
+    private class OllamaOptions
     {
-        public string type;
+        public float temperature;
+        public int num_predict;
     }
 
-
-    // =========================================================
-    // Message
-    // =========================================================
-
-    [System.Serializable]
+    [Serializable]
     public class Message
     {
         public string role;
-
         public string content;
     }
 
+    // =========================
+    // Ollama 返回数据结构
+    // =========================
 
-    // =========================================================
-    // DeepSeek API Response
-    // =========================================================
-
-    [System.Serializable]
-    private class AIResponse
+    [Serializable]
+    private class OllamaResponse
     {
-        public Choice[] choices;
-    }
-
-
-    [System.Serializable]
-    private class Choice
-    {
-        public int index;
-
         public Message message;
-
-        public string finish_reason;
+        public bool done;
+        public string done_reason;
+        public string error;
     }
 
+    // =========================
+    // 数字人指令
+    // 保持原有字段不变
+    // =========================
 
-    // =========================================================
-    // 我们真正需要的 AI 指令
-    // =========================================================
-
-    [System.Serializable]
+    [Serializable]
     public class AICommand
     {
         public string reply;
-
         public string action;
-
         public string expression;
     }
 }

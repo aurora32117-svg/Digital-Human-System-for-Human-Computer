@@ -5,22 +5,27 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.Networking;
 using UnityEngine.UI;
+
 [RequireComponent(typeof(BaiduSettings))]
 public class BaiduSpeechToText : STT
 {
-
     #region 百度语音识别
     /// <summary>
     /// token脚本
     /// </summary>
     [SerializeField] private BaiduSettings m_Settings;
 
+    /// <summary>
+    /// 主持稿/数字人逻辑触发器
+    /// </summary>
+    [SerializeField] private HostScriptTrigger hostScriptTrigger;
 
     private void Awake()
     {
         m_Settings = this.GetComponent<BaiduSettings>();
         m_SpeechRecognizeURL = "http://vop.baidu.com/server_api";
     }
+
     /// <summary>
     /// 语音识别
     /// </summary>
@@ -31,14 +36,13 @@ public class BaiduSpeechToText : STT
         StartCoroutine(GetBaiduRecognize(_clip, _callback));
     }
 
-
     /// <summary>
     /// 获取百度语音识别
     /// </summary>
-    /// <param name="_callback"></param>
+    /// <param name="clip"></param>
+    /// <param name="callback"></param>
     /// <returns></returns>
-
-    private IEnumerator GetBaiduRecognize(AudioClip clip,Action<string> callback)
+    private IEnumerator GetBaiduRecognize(AudioClip clip, Action<string> callback)
     {
         if (clip == null || clip.frequency != 16000)
         {
@@ -84,12 +88,10 @@ public class BaiduSpeechToText : STT
 
             mono = Mathf.Clamp(mono / channels, -1f, 1f);
 
-            short sample = (short)Mathf.RoundToInt(
-                mono * 32767f);
+            short sample = (short)Mathf.RoundToInt(mono * 32767f);
 
             pcm[i * 2] = (byte)(sample & 0xff);
-            pcm[i * 2 + 1] =
-                (byte)((sample >> 8) & 0xff);
+            pcm[i * 2 + 1] = (byte)((sample >> 8) & 0xff);
         }
 
         string url =
@@ -99,38 +101,41 @@ public class BaiduSpeechToText : STT
             "&token=" +
             UnityWebRequest.EscapeURL(m_Settings.m_Token);
 
-        using (UnityWebRequest request =
-               new UnityWebRequest(url, "POST"))
+        using (UnityWebRequest request = new UnityWebRequest(url, "POST"))
         {
             request.uploadHandler = new UploadHandlerRaw(pcm);
             request.downloadHandler = new DownloadHandlerBuffer();
 
-            request.SetRequestHeader(
-                "Content-Type",
-                "audio/pcm;rate=16000");
+            request.SetRequestHeader("Content-Type", "audio/pcm;rate=16000");
 
             request.timeout = 30;
 
             yield return request.SendWebRequest();
 
-            if (request.result !=
-                UnityWebRequest.Result.Success)
+            if (request.result != UnityWebRequest.Result.Success)
             {
-                Debug.LogError(
-                    "网络请求失败：" + request.error);
+                Debug.LogError("网络请求失败：" + request.error);
                 yield break;
             }
 
             string json = request.downloadHandler.text;
-            RecogizeBackData data =
-                JsonUtility.FromJson<RecogizeBackData>(json);
+            RecogizeBackData data = JsonUtility.FromJson<RecogizeBackData>(json);
 
             if (data != null &&
                 data.err_no == 0 &&
                 data.result != null &&
                 data.result.Count > 0)
             {
-                callback?.Invoke(data.result[0]);
+                string recognizedText = data.result[0];
+
+                // 1. 如果绑定了 HostScriptTrigger，将识别出的文字传入接线逻辑（判断关键词 / Ollama）
+                if (hostScriptTrigger != null)
+                {
+                    hostScriptTrigger.ProcessRecognizedText(recognizedText);
+                }
+
+                // 2. 保持原有回调正常响应
+                callback?.Invoke(recognizedText);
             }
             else
             {
@@ -140,7 +145,6 @@ public class BaiduSpeechToText : STT
     }
 
     #endregion
-
 
     [System.Serializable]
     public class RecogizeBackData

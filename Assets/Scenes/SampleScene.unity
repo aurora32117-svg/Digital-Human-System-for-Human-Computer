@@ -318,6 +318,7 @@ MonoBehaviour:
   voiceWake: {fileID: 338132639}
   baiduSTT: {fileID: 1936411629}
   npcInteraction: {fileID: 718844272}
+  hostScriptTrigger: {fileID: 0}
   statusText: {fileID: 597679822}
   sampleRate: 16000
   maxRecordSeconds: 15
@@ -373,7 +374,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41c05453c0e9cc240a132401403936ff, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  modelName: deepseek-r1:7b
+  modelName: deepseek-r1:1.5b
   apiUrl: http://localhost:11434/api/chat
   temperature: 0.7
   maxTokens: 500
@@ -390,6 +391,82 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &511255115
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 511255118}
+  - component: {fileID: 511255117}
+  - component: {fileID: 511255116}
+  m_Layer: 0
+  m_Name: GameObject
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &511255116
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 511255115}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32df2fb12bd83c84aa233f4b27056049, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  npcInteraction: {fileID: 718844272}
+  hostScripts:
+  - keywords: "\u4ECB\u7ECD"
+    script: "\u5C0A\u656C\u7684\u5404\u4F4D\u8BC4\u59D4\u8001\u5E08\uFF0C\u5927\u5BB6\u597D\uFF01\u6211\u4EEC\u4ECA\u5929\u5C55\u793A\u7684\u9879\u76EE\u662F\u300A\u57FA\u4E8E\u667A\u80FD\u6A21\u578B\u4E0E\u5916\u90E8\u63A7\u5236\u7684\u6570\u5B57\u4EBA\u52A9\u6F14\u7CFB\u7EDF\u300B\u3002\r\n\r\n\u968F\u7740\u4EBA\u5DE5\u667A\u80FD\u6280\u672F\u7684\u53D1\u5C55\uFF0C\u6570\u5B57\u4EBA\u9010\u6E10\u5E94\u7528\u4E8E\u5C55\u5385\u8BB2\u89E3\u3001\u6559\u80B2\u6559\u5B66\u548C\u6587\u5316\u4F20\u64AD\u7B49\u573A\u666F\u3002\u4F46\u4F20\u7EDF\u6570\u5B57\u4EBA\u4ECD\u5B58\u5728\u4EA4\u4E92\u65B9\u5F0F\u5355\u4E00\u3001\u52A8\u4F5C\u4E0E\u8BED\u8A00\u914D\u5408\u4E0D\u8DB3\u3001\u73B0\u573A\u63A7\u5236\u4E0D\u591F\u7075\u6D3B\u7B49\u95EE\u9898\u3002\u9488\u5BF9\u8FD9\u4E9B\u95EE\u9898\uFF0C\u6211\u4EEC\u8BBE\u8BA1\u5E76\u5F00\u53D1\u4E86\u8FD9\u5957\u6570\u5B57\u4EBA\u52A9\u6F14\u7CFB\u7EDF\u3002\r\n\r\n\u5728\u6280\u672F\u5B9E\u73B0\u65B9\u9762\uFF0C\u7CFB\u7EDF\u7ED3\u5408\u5927\u8BED\u8A00\u6A21\u578B\u3001\u8BED\u97F3\u8BC6\u522B\u3001\u8BED\u97F3\u5408\u6210\u548C\u53E3\u578B\u540C\u6B65\u6280\u672F\uFF0C\u5B9E\u73B0\u4ECE\u7528\u6237\u8BED\u97F3\u8F93\u5165\u3001\u667A\u80FD\u95EE\u7B54\u5230\u6570\u5B57\u4EBA\u8BED\u97F3\u64AD\u62A5\u7684\u5B8C\u6574\u4EA4\u4E92\u6D41\u7A0B\u3002\u540C\u65F6\uFF0C\u6211\u4EEC\u4EE5\u6570\u5B57\u4EBA
+      Bernice \u4E3A\u4EA4\u4E92\u8F7D\u4F53\uFF0C\u6839\u636E\u4E0D\u540C\u7684\u5BF9\u8BDD\u60C5\u5883\uFF0C\u534F\u8C03\u52A8\u753B\u52A8\u4F5C\u4E0E\u9762\u90E8\u8868\u60C5\uFF0C\u8BA9\u6570\u5B57\u4EBA\u7684\u8868\u8FBE\u66F4\u52A0\u81EA\u7136\u3002\r\n\r\n\u672C\u9879\u76EE\u7684\u4E00\u4E2A\u91CD\u70B9\uFF0C\u662F\u5C06\u667A\u80FD\u6A21\u578B\u7684\u81EA\u4E3B\u4EA4\u4E92\u80FD\u529B\u4E0E\u5916\u90E8\u63A7\u5236\u673A\u5236\u76F8\u7ED3\u5408\u3002\u901A\u8FC7\u5BF9\u6570\u5B57\u4EBA\u52A8\u4F5C\u3001\u8868\u60C5\u53CA\u4EA4\u4E92\u6D41\u7A0B\u8FDB\u884C\u534F\u8C03\uFF0C\u63D0\u9AD8\u7CFB\u7EDF\u5728\u4E0D\u540C\u5C55\u793A\u573A\u666F\u4E2D\u7684\u7075\u6D3B\u6027\u4E0E\u53EF\u63A7\u6027\u3002\r\n\r\n\u63A5\u4E0B\u6765\uFF0C\u6211\u4EEC\u5C06\u4ECE\u7CFB\u7EDF\u6574\u4F53\u67B6\u6784\u3001\u5173\u952E\u6280\u672F\u5B9E\u73B0\u4EE5\u53CA\u5B9E\u9645\u8FD0\u884C\u6548\u679C\u4E09\u4E2A\u65B9\u9762\uFF0C\u5411\u5404\u4F4D\u8001\u5E08\u4ECB\u7ECD\u672C\u9879\u76EE\uFF0C\u5E0C\u671B\u901A\u8FC7\u73B0\u573A\u6F14\u793A\uFF0C\u8BA9\u5927\u5BB6\u66F4\u76F4\u89C2\u5730\u4E86\u89E3\u7CFB\u7EDF\u7684\u529F\u80FD\u4E0E\u5E94\u7528\u4EF7\u503C\u3002\r\n\r\n\u6211\u7684\u4ECB\u7ECD\u5230\u6B64\u7ED3\u675F\uFF0C\u8C22\u8C22\u5927\u5BB6\uFF01"
+--- !u!114 &511255117
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 511255115}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de1f2b7ed5c5b824788c8d61385a5398, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  voiceWake: {fileID: 338132639}
+  baiduSTT: {fileID: 1936411629}
+  npcInteraction: {fileID: 718844272}
+  hostScriptTrigger: {fileID: 0}
+  statusText: {fileID: 795819925}
+  sampleRate: 16000
+  maxRecordSeconds: 15
+  wakeDelay: 0.5
+  restartDelay: 1.5
+  speechThreshold: 0.015
+  silenceDuration: 1.2
+  speechStartTimeout: 5
+  checkInterval: 0.1
+  minRecordSeconds: 0.5
+--- !u!4 &511255118
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 511255115}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 969.01074, y: 1676.3804, z: 645.9854}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -452,7 +529,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: fffffffffffff
+  m_text: 
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 19f8ae06de227c444a429b6f581cc579, type: 2}
   m_sharedMaterial: {fileID: -1812212600734209908, guid: 19f8ae06de227c444a429b6f581cc579, type: 2}
@@ -934,7 +1011,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ab93e6b02e775874591e7242bf541aaf, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  baiduTTS: {fileID: 1936411628}
+  baiduTTS: {fileID: 1936411631}
   voiceAudioSource: {fileID: 718844271}
   dialogueManager: {fileID: 415551387}
   inputField: {fileID: 1104237685}
@@ -974,6 +1051,32 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 22df620edb2812f4d905e074db4b67b7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &718844278
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 718844263}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6db474b31bc0a5141b5197b816a0875a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_PostURL: 
+--- !u!114 &718844279
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 718844263}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e129b2626fe86847b3b50ae8906527a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_SpeechRecognizeURL: https://vop.baidu.com/server_api
 --- !u!1 &769697780
 GameObject:
   m_ObjectHideFlags: 0
@@ -1200,7 +1303,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &795819924
 RectTransform:
   m_ObjectHideFlags: 0
@@ -1955,7 +2058,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 0.00023384647}
+  m_AnchoredPosition: {x: 0, y: 0.0002503901}
   m_SizeDelta: {x: 0, y: 300}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &1530616037
@@ -2531,7 +2634,7 @@ MonoBehaviour:
   m_HandleRect: {fileID: 603795744}
   m_Direction: 2
   m_Value: 0
-  m_Size: 0.99999005
+  m_Size: 0.9999906
   m_NumberOfSteps: 0
   m_OnValueChanged:
     m_PersistentCalls:
@@ -2585,7 +2688,7 @@ GameObject:
   - component: {fileID: 1936411627}
   - component: {fileID: 1936411630}
   - component: {fileID: 1936411629}
-  - component: {fileID: 1936411628}
+  - component: {fileID: 1936411631}
   m_Layer: 0
   m_Name: BaiduVoiceManager
   m_TagString: Untagged
@@ -2608,28 +2711,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1936411628
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1936411626}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 552de9b105d4a594b9f7aba53d4bfb9f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  m_PostURL: 
-  m_Settings: {fileID: 0}
-  m_Post_Setting:
-    ctp: 1
-    lan: zh
-    spd: 5
-    pit: 5
-    vol: 5
-    per: 1
-    aue: 6
 --- !u!114 &1936411629
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2644,7 +2725,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_SpeechRecognizeURL: 
   m_Settings: {fileID: 1936411630}
-  hostScriptTrigger: {fileID: 381192646}
 --- !u!114 &1936411630
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2662,6 +2742,27 @@ MonoBehaviour:
   m_GetTokenFromServer: 1
   m_Token: 
   m_AuthorizeURL: https://aip.baidubce.com/oauth/2.0/token
+--- !u!114 &1936411631
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936411626}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 552de9b105d4a594b9f7aba53d4bfb9f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_PostURL: 
+  m_Settings: {fileID: 1936411630}
+  m_Post_Setting:
+    lan: zh
+    spd: 5
+    pit: 5
+    vol: 5
+    per: 1
+    aue: 6
 --- !u!1 &2068521666
 GameObject:
   m_ObjectHideFlags: 0
@@ -12635,6 +12736,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8b628112840ddb3418798f7bb694b57b, type: 3}
       insertIndex: -1
       addedObject: {fileID: 718844276}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8b628112840ddb3418798f7bb694b57b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 718844279}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8b628112840ddb3418798f7bb694b57b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 718844278}
   m_SourcePrefab: {fileID: 100100000, guid: 8b628112840ddb3418798f7bb694b57b, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
@@ -12649,3 +12756,4 @@ SceneRoots:
   - {fileID: 1807654469}
   - {fileID: 1099734030}
   - {fileID: 338132640}
+  - {fileID: 511255118}

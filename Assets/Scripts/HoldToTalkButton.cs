@@ -1,4 +1,3 @@
-
 using System.Collections;
 using UnityEngine;
 using TMPro;
@@ -9,6 +8,10 @@ public class HoldToTalkButton : MonoBehaviour
     public WOV voiceWake;
     public BaiduSpeechToText baiduSTT;
     public NPCInteraction npcInteraction;
+
+    [Header("主持稿关键词触发器（新增）")]
+    public HostScriptTrigger hostScriptTrigger; // 绑定挂载了 HostScriptTrigger 的组件
+
     public TMP_Text statusText;
 
     [Header("录音设置")]
@@ -50,6 +53,12 @@ public class HoldToTalkButton : MonoBehaviour
             Debug.LogError("语音系统组件没有绑定完整！");
             SetStatus("语音组件未绑定");
             return;
+        }
+
+        // 如果没有在面板手动拖入，尝试自动在同物体查找
+        if (hostScriptTrigger == null)
+        {
+            hostScriptTrigger = GetComponent<HostScriptTrigger>();
         }
 
         // 注册唤醒词回调
@@ -237,7 +246,7 @@ public class HoldToTalkButton : MonoBehaviour
 
         Debug.Log("录音结束，开始调用百度语音识别");
 
-        // 调用你原有的百度语音识别
+        // 调用百度语音识别
         baiduSTT.SpeechToText(finalClip, text =>
         {
             if (this == null)
@@ -252,8 +261,18 @@ public class HoldToTalkButton : MonoBehaviour
             {
                 Debug.Log("语音识别结果：" + text);
 
-                SetStatus("数字人正在回答……");
-                npcInteraction.SubmitDialogue(text);
+                // 如果绑定了 HostScriptTrigger，则优先通过它分流（匹配关键词或走普通大模型）
+                if (hostScriptTrigger != null)
+                {
+                    SetStatus("正在匹配指令/回答……");
+                    hostScriptTrigger.ProcessRecognizedText(text);
+                }
+                else
+                {
+                    // 降级兼容：如果没有配关键词触发器，直接走普通对话
+                    SetStatus("数字人正在回答……");
+                    npcInteraction.SubmitDialogue(text);
+                }
             }
             else
             {

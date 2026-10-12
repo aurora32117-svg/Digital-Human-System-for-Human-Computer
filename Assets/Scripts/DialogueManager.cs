@@ -13,11 +13,10 @@ public class DialogueManager : MonoBehaviour
     // =========================
 
     [Header("Ollama Settings")]
-    public string modelName = "deepseek-r1:1.5b";
+    public string modelName = "deepseek-r1:7b";
 
     [SerializeField]
-    private string apiUrl =
-        "http://localhost:11434/api/chat";
+    private string apiUrl = "http://localhost:11434/api/chat";
 
     // =========================
     // 对话参数
@@ -33,23 +32,31 @@ public class DialogueManager : MonoBehaviour
     private bool isStream = false;
 
     // =========================
+    // 角色表情控制
+    // =========================
+
+    [Header("SapphiArtChan Emotion")]
+    [Tooltip("拖入挂载 SapphiArtChan_AnimManager 的角色")]
+    public SapphiArtChan_AnimManager emotionController;
+
+    // =========================
     // 角色设定
     // =========================
 
     [Serializable]
     public class NPCCharacter
     {
-        public string name = "Bernice";
+        public string name = "SapphiArtChan";
 
         [TextArea(3, 10)]
         public string personalityPrompt =
-            "你是Bernice，一名温柔、亲切、专业的数字人助手，擅长Unity和数字媒体技术。";
+            "你是一名温柔、亲切、专业的数字人助手，擅长 Unity 和数字媒体技术。";
     }
 
     public NPCCharacter npcCharacter = new NPCCharacter();
 
     // =========================
-    // 回调
+    // 原有回调，保持四个参数不变
     // =========================
 
     public delegate void DialogueCallback(
@@ -60,8 +67,7 @@ public class DialogueManager : MonoBehaviour
     );
 
     // =========================
-    // 发送对话请求
-    // 保留原来的公开方法
+    // 对外公开的请求方法
     // =========================
 
     public void SendDialogueRequest(
@@ -86,54 +92,39 @@ public class DialogueManager : MonoBehaviour
             callback?.Invoke(
                 "请输入问题。",
                 "idle",
-                "friendly_smile",
+                "neutral",
                 false
             );
+
             yield break;
         }
 
         if (npcCharacter == null)
         {
-            Debug.LogWarning("NPCCharacter 未设置，使用默认角色设定。");
             npcCharacter = new NPCCharacter();
         }
 
+        // 要求模型返回回答和情绪标签
         string promptContent =
             npcCharacter.personalityPrompt
-            +
-            "\n\n你必须使用简体中文回答。"
-            +
-            "\n你必须只输出一个合法JSON对象，不要输出Markdown代码块或其他文字。"
-            +
-            "\nJSON格式："
-            +
-            "\n{\"reply\":\"回答\",\"action\":\"idle\",\"expression\":\"explaining\"}"
-            +
-            "\n\naction只能是：idle、waving、bowing。"
-            +
-            "\nexpression只能是：friendly_smile、explaining、listening、questioning、reassuring、farewell。"
-            +
-            "\n\n场景规则："
-            +
-            "\n打招呼：waving + friendly_smile。"
-            +
-            "\n告别：waving + farewell。"
-            +
-            "\n感谢：bowing + reassuring。"
-            +
-            "\n用户提问：idle + questioning。"
-            +
-            "\n回答知识问题：idle + explaining。"
-            +
-            "\n普通交流：idle + listening。"
-            +
-            "\nreply控制在1至2句话，80个汉字以内。"
-            +
-            "\n只回答核心问题，不要展开或重复问题。"
-            +
-            "\n不要使用happy、sad、angry等情绪标签。"
-            +
-            "\n所有字段都必须存在，所有字段的值都必须是字符串。";
+            + "\n你必须使用简体中文回答。"
+            + "\n你必须只输出一个合法 JSON 对象。"
+            + "\n不要输出 Markdown 代码块或 JSON 以外的内容。"
+            + "\nJSON 格式如下："
+            + "\n{\"reply\":\"回答内容\",\"emotion\":\"thinking\"}"
+            + "\nreply 和 emotion 都必须存在，且都是字符串。"
+            + "\nemotion 只能是 happy、thinking、sad、angry、neutral。"
+            + "\nhappy：开心、积极、鼓励、庆祝。"
+            + "\nthinking：分析、推理、认真思考、讲解知识。"
+            + "\nsad：难过、遗憾、失落、同情。"
+            + "\nangry：明确的愤怒或强烈不满。"
+            + "\nneutral：普通交流或没有明显情绪。"
+            + "\n请根据整段语义判断，不要只看单个关键词。"
+            + "\n技术问题通常选择 thinking 或 neutral。"
+            + "\n情绪不明显时优先选择 neutral。"
+            + "\n不要为了丰富表情而强行判断为 sad 或 angry。"
+            + "\nreply 控制在 1 至 2 句话、80 个汉字以内。"
+            + "\n只回答核心问题，不要重复用户的问题。";
 
         List<Message> messages = new List<Message>
         {
@@ -163,25 +154,24 @@ public class DialogueManager : MonoBehaviour
         };
 
         string jsonBody = JsonUtility.ToJson(requestBody);
+        byte[] bodyRaw = Encoding.UTF8.GetBytes(jsonBody);
 
         Debug.Log("========== 发送 Ollama 请求 ==========");
-        Debug.Log("Model: " + modelName);
-        Debug.Log("URL: " + apiUrl);
-        Debug.Log("请求内容：" + jsonBody);
-
-        byte[] bodyRaw = Encoding.UTF8.GetBytes(jsonBody);
+        Debug.Log("模型：" + modelName);
+        Debug.Log("地址：" + apiUrl);
 
         using (UnityWebRequest request =
             new UnityWebRequest(apiUrl, "POST"))
         {
             request.uploadHandler = new UploadHandlerRaw(bodyRaw);
             request.downloadHandler = new DownloadHandlerBuffer();
+
             request.SetRequestHeader(
                 "Content-Type",
                 "application/json"
             );
 
-            // 本地模型首次加载可能较慢
+            // 允许本地模型首次加载
             request.timeout = 180;
 
             yield return request.SendWebRequest();
@@ -191,40 +181,28 @@ public class DialogueManager : MonoBehaviour
                 ? request.downloadHandler.text
                 : "";
 
-            Debug.Log("========== Ollama 返回 ==========");
-            Debug.Log("HTTP状态码：" + request.responseCode);
-            Debug.Log("请求结果：" + request.result);
-            Debug.Log("原始返回：" + rawResponse);
+            Debug.Log("========== Ollama 原始返回 ==========");
+            Debug.Log(rawResponse);
 
+            // 检查网络请求
             if (request.result != UnityWebRequest.Result.Success)
             {
-                string errorMessage =
-                    "Ollama 请求失败：" + request.error;
-
-                if (request.responseCode == 404)
-                {
-                    errorMessage =
-                        "接口或模型不存在，请检查 Ollama 地址和模型名称。";
-                }
-                else if (request.responseCode == 400)
-                {
-                    errorMessage =
-                        "请求参数错误，请检查模型名称和请求格式。";
-                }
-
-                Debug.LogError(errorMessage);
+                Debug.LogError(
+                    "Ollama 请求失败：" + request.error
+                    + "，HTTP 状态码：" + request.responseCode
+                );
 
                 callback?.Invoke(
-                    "（本地模型请求失败，请检查 Ollama 是否正在运行。）",
+                    "本地模型请求失败，请检查 Ollama 是否正在运行。",
                     "idle",
-                    "friendly_smile",
+                    "neutral",
                     false
                 );
 
                 yield break;
             }
 
-            // Ollama 的返回结构与 DeepSeek 云端 API 不同
+            // 解析 Ollama 外层 JSON
             OllamaResponse response = null;
 
             try
@@ -236,19 +214,23 @@ public class DialogueManager : MonoBehaviour
             }
             catch (Exception e)
             {
-                Debug.LogError("解析 Ollama 返回失败：" + e.Message);
+                Debug.LogError(
+                    "解析 Ollama 返回失败：" + e.Message
+                );
             }
 
             if (response == null ||
                 response.message == null ||
                 string.IsNullOrWhiteSpace(response.message.content))
             {
-                Debug.LogError("Ollama 没有返回有效的 message.content。");
+                Debug.LogError(
+                    "Ollama 没有返回有效的 message.content。"
+                );
 
                 callback?.Invoke(
-                    "（本地模型没有返回有效内容。）",
+                    "本地模型没有返回有效内容。",
                     "idle",
-                    "friendly_smile",
+                    "neutral",
                     false
                 );
 
@@ -257,79 +239,102 @@ public class DialogueManager : MonoBehaviour
 
             string jsonContent =
                 response.message.content.Trim();
-            Debug.Log("========== 模型原始 JSON 开始 ==========");
-            Debug.Log(jsonContent);
-            Debug.Log("========== 模型原始 JSON 结束 ==========");
-            Debug.Log("生成是否结束：" + response.done);
-            Debug.Log("结束原因：" + response.done_reason);
-
-            Debug.Log("========== AICommand JSON ==========");
-            Debug.Log(jsonContent);
-
-            AICommand aiCommand = null;
 
             jsonContent = jsonContent
-    .Replace("```json", "")
-    .Replace("```JSON", "")
-    .Replace("```", "")
-    .Trim();
+                .Replace("```json", "")
+                .Replace("```JSON", "")
+                .Replace("```", "")
+                .Trim();
+
+            Debug.Log("========== 模型生成的 JSON ==========");
+            Debug.Log(jsonContent);
+
+            // 解析模型生成的回答和情绪
+            AICommand aiCommand = null;
 
             try
             {
-                aiCommand = JsonUtility.FromJson<AICommand>(jsonContent);
+                aiCommand =
+                    JsonUtility.FromJson<AICommand>(
+                        jsonContent
+                    );
             }
             catch (Exception e)
             {
-                Debug.LogError("AICommand JSON 解析失败：" + e.Message);
-                Debug.LogError("模型原始输出：\n" + jsonContent);
+                Debug.LogError(
+                    "解析 AICommand 失败：" + e.Message
+                );
             }
 
-            // 检查 reply 是否有效
             if (aiCommand == null ||
                 string.IsNullOrWhiteSpace(aiCommand.reply))
             {
                 Debug.LogError(
-                    "模型返回的 JSON 缺少有效的 reply。原始内容：\n"
-                    + jsonContent
+                    "模型返回的 JSON 缺少有效的 reply。"
                 );
 
                 callback?.Invoke(
                     "抱歉，我刚才没有组织好语言，请再问我一次。",
                     "idle",
-                    "friendly_smile",
+                    "neutral",
                     false
                 );
 
                 yield break;
             }
 
-            // 限制动作名称，避免模型输出不存在的动作
-            if (aiCommand.action != "idle" &&
-                aiCommand.action != "waving" &&
-                aiCommand.action != "bowing")
-            {
-                aiCommand.action = "idle";
-            }
+            // =========================
+            // 验证情绪标签
+            // =========================
 
-            // 限制表情名称，避免无法匹配已有表情
-            if (aiCommand.expression != "friendly_smile" &&
-                aiCommand.expression != "explaining" &&
-                aiCommand.expression != "listening" &&
-                aiCommand.expression != "questioning" &&
-                aiCommand.expression != "reassuring" &&
-                aiCommand.expression != "farewell")
+            string emotion = (aiCommand.emotion ?? "")
+                .Trim()
+                .ToLowerInvariant();
+
+            switch (emotion)
             {
-                aiCommand.expression = "friendly_smile";
+                case "happy":
+                case "thinking":
+                case "sad":
+                case "angry":
+                case "neutral":
+                    break;
+
+                default:
+                    emotion = "neutral";
+                    break;
             }
 
             Debug.Log("AI回答：" + aiCommand.reply);
-            Debug.Log("AI动作：" + aiCommand.action);
-            Debug.Log("AI表情：" + aiCommand.expression);
+            Debug.Log("AI识别情绪：" + emotion);
 
+            // =========================
+            // 直接调用现有角色表情脚本
+            // =========================
+
+            if (emotionController != null)
+            {
+                emotionController.SetEmotion(emotion);
+
+                Debug.Log(
+                    "已向 SapphiArtChan 发送情绪：" + emotion
+                );
+            }
+            else
+            {
+                Debug.LogWarning(
+                    "DialogueManager 没有绑定 Emotion Controller。"
+                    + "请在 Inspector 中拖入角色的 "
+                    + "SapphiArtChan_AnimManager 组件。"
+                );
+            }
+
+            // 保留原有四参数回调。
+            // 不执行动作控制，第三个参数只返回本次情绪。
             callback?.Invoke(
                 aiCommand.reply,
-                aiCommand.action,
-                aiCommand.expression,
+                "idle",
+                emotion,
                 true
             );
         }
@@ -377,15 +382,13 @@ public class DialogueManager : MonoBehaviour
     }
 
     // =========================
-    // 数字人指令
-    // 保持原有字段不变
+    // AI 返回数据
     // =========================
 
     [Serializable]
     public class AICommand
     {
         public string reply;
-        public string action;
-        public string expression;
+        public string emotion;
     }
 }

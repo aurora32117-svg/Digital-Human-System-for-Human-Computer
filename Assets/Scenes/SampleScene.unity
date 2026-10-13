@@ -1000,7 +1000,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &795819924
 RectTransform:
   m_ObjectHideFlags: 0
@@ -1008,16 +1008,16 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 795819923}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1807654469}
+  m_Father: {fileID: 1816517192}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 499.46, y: 111.4}
+  m_AnchoredPosition: {x: -0.000030517578, y: 0}
   m_SizeDelta: {x: 200, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &795819925
@@ -1846,7 +1846,7 @@ MonoBehaviour:
   berniceController: {fileID: 0}
   berniceExpressions: {fileID: 0}
   typingSpeed: 0.05
-  loadingIndicator: {fileID: 0}
+  loadingIndicator: {fileID: 795819923}
 --- !u!114 &1179076783
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2597,7 +2597,6 @@ RectTransform:
   m_Children:
   - {fileID: 1104237684}
   - {fileID: 1816517192}
-  - {fileID: 795819924}
   - {fileID: 381192641}
   - {fileID: 597679821}
   m_Father: {fileID: 0}
@@ -2641,6 +2640,7 @@ RectTransform:
   - {fileID: 911302044}
   - {fileID: 1768709382}
   - {fileID: 1887985063}
+  - {fileID: 795819924}
   m_Father: {fileID: 1807654469}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 0.5}

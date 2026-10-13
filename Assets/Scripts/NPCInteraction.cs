@@ -58,6 +58,10 @@ public class NPCInteraction : MonoBehaviour
         if (berniceController == null)
             berniceController = GetComponent<BerniceController>();
 
+        // 游戏启动时默认隐藏 Loading
+        if (loadingIndicator != null)
+            loadingIndicator.SetActive(false);
+
         // 统一将角色默认名字设定为“依依”
         if (dialogueManager != null && dialogueManager.npcCharacter != null && !string.IsNullOrWhiteSpace(dialogueManager.npcCharacter.name))
             characterName = dialogueManager.npcCharacter.name;
@@ -168,8 +172,9 @@ public class NPCInteraction : MonoBehaviour
         IsHostScriptBusy = true;
         StopCurrentSpeech();
 
+        // 1. 命中主持稿时，立即开启 Loading
         if (loadingIndicator != null)
-            loadingIndicator.SetActive(false);
+            loadingIndicator.SetActive(true);
 
         if (inputField != null)
             inputField.interactable = false;
@@ -180,14 +185,15 @@ public class NPCInteraction : MonoBehaviour
         if (berniceExpressions != null)
             berniceExpressions.SetExplaining();
 
+        // 2. 主持稿文字先保持为空，等语音合成好、准备播报时再呈现
         if (dialogueText != null)
-            dialogueText.text = characterName + "：" + script;
+            dialogueText.text = "";
 
         // 触发时先把滚动条重置到顶部，准备开始自动匀速滚动
         if (scrollRect != null)
             scrollRect.verticalNormalizedPosition = 1f;
 
-        Debug.Log("命中主持稿，开始直接播报；本次不会调用 Ollama。");
+        Debug.Log("命中主持稿，开始请求百度语音合成（显示 Loading，等待音频返回...）。");
         SpeakWithBaidu(script, currentTurn, true);
     }
 
@@ -206,6 +212,9 @@ public class NPCInteraction : MonoBehaviour
         }
         else
         {
+            if (loadingIndicator != null)
+                loadingIndicator.SetActive(false);
+
             if (berniceController != null)
                 berniceController.SetIdle();
 
@@ -291,6 +300,9 @@ public class NPCInteraction : MonoBehaviour
         {
             Debug.LogWarning("百度TTS或AudioSource未配置");
 
+            if (loadingIndicator != null)
+                loadingIndicator.SetActive(false);
+
             if (isHostScript)
                 FinishHostScript(turn);
 
@@ -299,6 +311,10 @@ public class NPCInteraction : MonoBehaviour
 
         baiduTTS.Speak(text, (clip, spokenText) =>
         {
+            // 3. 百度语音合成返回、音频准备就绪的瞬间：立刻关闭 Loading
+            if (loadingIndicator != null)
+                loadingIndicator.SetActive(false);
+
             if (clip == null)
             {
                 Debug.LogError("百度没有返回有效语音");
@@ -313,6 +329,12 @@ public class NPCInteraction : MonoBehaviour
             {
                 Destroy(clip);
                 return;
+            }
+
+            // 4. 如果是主持稿，在此处（音频就绪、准备开播的瞬间）才把主持稿文本正式显示出来！
+            if (isHostScript && dialogueText != null)
+            {
+                dialogueText.text = characterName + "：" + text;
             }
 
             if (lastGeneratedClip != null)

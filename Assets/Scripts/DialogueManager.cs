@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -56,7 +55,7 @@ public class DialogueManager : MonoBehaviour
     public NPCCharacter npcCharacter = new NPCCharacter();
 
     // =========================
-    // 原有回调，保持四个参数不变
+    // 回调委托
     // =========================
 
     public delegate void DialogueCallback(
@@ -104,7 +103,6 @@ public class DialogueManager : MonoBehaviour
             npcCharacter = new NPCCharacter();
         }
 
-        // 要求模型返回回答和情绪标签
         string promptContent =
             npcCharacter.personalityPrompt
             + "\n你必须使用简体中文回答。"
@@ -171,7 +169,6 @@ public class DialogueManager : MonoBehaviour
                 "application/json"
             );
 
-            // 允许本地模型首次加载
             request.timeout = 180;
 
             yield return request.SendWebRequest();
@@ -184,7 +181,6 @@ public class DialogueManager : MonoBehaviour
             Debug.Log("========== Ollama 原始返回 ==========");
             Debug.Log(rawResponse);
 
-            // 检查网络请求
             if (request.result != UnityWebRequest.Result.Success)
             {
                 Debug.LogError(
@@ -202,7 +198,6 @@ public class DialogueManager : MonoBehaviour
                 yield break;
             }
 
-            // 解析 Ollama 外层 JSON
             OllamaResponse response = null;
 
             try
@@ -249,7 +244,6 @@ public class DialogueManager : MonoBehaviour
             Debug.Log("========== 模型生成的 JSON ==========");
             Debug.Log(jsonContent);
 
-            // 解析模型生成的回答和情绪
             AICommand aiCommand = null;
 
             try
@@ -283,10 +277,6 @@ public class DialogueManager : MonoBehaviour
                 yield break;
             }
 
-            // =========================
-            // 验证情绪标签
-            // =========================
-
             string emotion = (aiCommand.emotion ?? "")
                 .Trim()
                 .ToLowerInvariant();
@@ -309,15 +299,19 @@ public class DialogueManager : MonoBehaviour
             Debug.Log("AI识别情绪：" + emotion);
 
             // =========================
-            // 直接调用现有角色表情脚本
+            // 触发表情与关键词动作
             // =========================
 
             if (emotionController != null)
             {
+                // 1. 设置面部表情（眼眉）
                 emotionController.SetEmotion(emotion);
 
+                // 2. 根据大模型回复文本切动作
+                emotionController.PlayAnimationByKeyword(aiCommand.reply);
+
                 Debug.Log(
-                    "已向 SapphiArtChan 发送情绪：" + emotion
+                    "已向 SapphiArtChan 发送情绪：" + emotion + "，并触发关键词动作匹配。"
                 );
             }
             else
@@ -329,8 +323,6 @@ public class DialogueManager : MonoBehaviour
                 );
             }
 
-            // 保留原有四参数回调。
-            // 不执行动作控制，第三个参数只返回本次情绪。
             callback?.Invoke(
                 aiCommand.reply,
                 "idle",
@@ -341,7 +333,7 @@ public class DialogueManager : MonoBehaviour
     }
 
     // =========================
-    // Ollama 请求数据结构
+    // 数据结构
     // =========================
 
     [Serializable]
@@ -368,10 +360,6 @@ public class DialogueManager : MonoBehaviour
         public string content;
     }
 
-    // =========================
-    // Ollama 返回数据结构
-    // =========================
-
     [Serializable]
     private class OllamaResponse
     {
@@ -380,10 +368,6 @@ public class DialogueManager : MonoBehaviour
         public string done_reason;
         public string error;
     }
-
-    // =========================
-    // AI 返回数据
-    // =========================
 
     [Serializable]
     public class AICommand

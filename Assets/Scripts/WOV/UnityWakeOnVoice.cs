@@ -13,7 +13,7 @@ public class UnityWakeOnVoice : WOV
 {
     [Header("ªΩ–—πÿº¸¥ ")]
     [SerializeField]
-    private string[] m_Keywords = { "¡·¡·" };
+    private string[] m_Keywords = { "“¿“¿" };
 
 #if UNITY_STANDALONE_WIN
     private KeywordRecognizer m_Recognizer;

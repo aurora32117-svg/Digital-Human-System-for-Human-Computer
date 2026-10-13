@@ -3,8 +3,7 @@
 public class SapphiArtChan_AnimManager : MonoBehaviour
 {
     private Animator _SapphiArtChanAnimator;
-    internal string _SapphiArtChanAnimation = null;
-    private AnimationManagerUI _AnimationManagerUI;
+    private string _SapphiArtChanAnimation = "neutral";
     private string _SapphiArtChanLastAnimation = null;
 
     private SkinnedMeshRenderer _SapphiArtChanRenderer_Face;
@@ -21,15 +20,9 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
     private int index_Eye_L_Closed = -1;
     private int index_Eye_R_Closed = -1;
 
-    private int index_Mouth_E = -1;
-    private int index_Mouth_JawOpen = -1;
-    private int index_Mouth_O = -1;
     private int index_Mouth_Sad = -1;
     private int index_Mouth_Puff = -1;
     private int index_Mouth_Smile = -1;
-    private int index_Mouth_Extra01 = -1;
-    private int index_Mouth_Extra02 = -1;
-    private int index_Mouth_Extra03 = -1;
 
     private int index_Brow_Up_L = -1;
     private int index_Brow_Up_R = -1;
@@ -61,14 +54,6 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
     private float _SapphiArtChanFacial_Eyebrow_L_Sad = 0f;
     private float _SapphiArtChanFacial_Eyebrow_R_Sad = 0f;
 
-    private float _SapphiArtChanFacial_Mouth_E = 0f;
-    private float _SapphiArtChanFacial_Mouth_O = 0f;
-    private float _SapphiArtChanFacial_Mouth_JawOpen = 0f;
-    private float _SapphiArtChanFacial_Mouth_Extra01 = 0f;
-    private float _SapphiArtChanFacial_Mouth_Extra02 = 0f;
-    private float _SapphiArtChanFacial_Mouth_Extra03 = 0f;
-    private float _SapphiArtChanFacial_Mouth_BottomTeeth = 0f;
-
     // 自动情绪目标值
     private float targetEyeHappyL, targetEyeHappyR;
     private float targetEyeClosedL, targetEyeClosedR;
@@ -83,10 +68,6 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
     void Start()
     {
         _SapphiArtChanAnimator = GetComponent<Animator>();
-
-        GameObject uiObject = GameObject.Find("AnimationManagerUI");
-        if (uiObject != null)
-            _AnimationManagerUI = uiObject.GetComponent<AnimationManagerUI>();
 
         Transform[] children = GetComponentsInChildren<Transform>(true);
 
@@ -132,15 +113,9 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
             index_Eye_L_Closed = FindIndex(mesh, "eye_close_L_BS");
             index_Eye_R_Closed = FindIndex(mesh, "eye_close_R_BS");
 
-            index_Mouth_E = FindIndex(mesh, "E_mouth_BS");
-            index_Mouth_JawOpen = FindIndex(mesh, "jaw_open_BS");
-            index_Mouth_O = FindIndex(mesh, "O_BS");
             index_Mouth_Sad = FindIndex(mesh, "sad_BS");
             index_Mouth_Puff = FindIndex(mesh, "Puff_BS");
             index_Mouth_Smile = FindIndex(mesh, "smile_BS");
-            index_Mouth_Extra01 = FindIndex(mesh, "extra_01_BS");
-            index_Mouth_Extra02 = FindIndex(mesh, "extra_02_BS");
-            index_Mouth_Extra03 = FindIndex(mesh, "extra_03_BS");
         }
 
         if (_SapphiArtChanRenderer_Brow != null && _SapphiArtChanRenderer_Brow.sharedMesh != null)
@@ -167,6 +142,79 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
         return -1;
     }
 
+    // ================= 核心：根据关键词切动作 =================
+    public void PlayAnimationByKeyword(string textContent)
+    {
+        if (string.IsNullOrEmpty(textContent)) return;
+
+        Debug.Log("收到用于匹配动作的文本：" + textContent);
+
+        textContent = textContent.ToLower();
+        string targetAnim = "neutral";
+
+        if (textContent.Contains("你好") || textContent.Contains("嗨") || textContent.Contains("挥手") || textContent.Contains("哈喽"))
+        {
+            targetAnim = "Waving";
+        }
+        else if (textContent.Contains("谢谢") || textContent.Contains("抱歉") || textContent.Contains("不好意思") || textContent.Contains("对不起"))
+        {
+            targetAnim = "Bowing";
+        }
+        else if (textContent.Contains("同意") || textContent.Contains("好") || textContent.Contains("可以") || textContent.Contains("没问题"))
+        {
+            targetAnim = "agree";
+        }
+        else if (textContent.Contains("思考") || textContent.Contains("为什么") || textContent.Contains("怎么") || textContent.Contains("分析"))
+        {
+            targetAnim = "thinking";
+        }
+
+        if (_SapphiArtChanAnimation != targetAnim)
+        {
+            _SapphiArtChanLastAnimation = _SapphiArtChanAnimation;
+            _SapphiArtChanAnimation = targetAnim;
+            SetAnimation();
+        }
+    }
+
+    void SetAllAnimationFlagsToFalse()
+    {
+        if (_SapphiArtChanAnimator == null) return;
+
+        _SapphiArtChanAnimator.SetBool("param_toidle", false);
+        _SapphiArtChanAnimator.SetBool("param_toagree", false);
+        _SapphiArtChanAnimator.SetBool("param_tothinking", false);
+        _SapphiArtChanAnimator.SetBool("param_towaving", false);
+        _SapphiArtChanAnimator.SetBool("param_tobowing", false);
+    }
+
+    void SetAnimation()
+    {
+        if (_SapphiArtChanAnimator == null) return;
+
+        SetAllAnimationFlagsToFalse();
+
+        switch (_SapphiArtChanAnimation)
+        {
+            case "neutral":
+                _SapphiArtChanAnimator.SetBool("param_toidle", true);
+                break;
+            case "agree":
+                _SapphiArtChanAnimator.SetBool("param_toagree", true);
+                break;
+            case "thinking":
+                _SapphiArtChanAnimator.SetBool("param_tothinking", true);
+                break;
+            case "Waving":
+                _SapphiArtChanAnimator.SetBool("param_towaving", true);
+                break;
+            case "Bowing":
+                _SapphiArtChanAnimator.SetBool("param_tobowing", true);
+                break;
+        }
+    }
+
+    // ================= 情绪与面部控制 =================
     public void SetEmotion(string emotion)
     {
         if (string.IsNullOrWhiteSpace(emotion))
@@ -212,11 +260,8 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
 
             case "neutral":
             default:
-                emotion = "Neutral";
                 break;
         }
-
-        Debug.Log("自动情绪切换目标：" + emotion);
     }
 
     void SmoothEmotion()
@@ -249,7 +294,6 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
         if (_SapphiArtChanRenderer_Face == null || _SapphiArtChanRenderer_Brow == null)
             return;
 
-        // 写入眼睛和眉毛表情
         if (index_Eye_L_Happy >= 0) _SapphiArtChanRenderer_Face.SetBlendShapeWeight(index_Eye_L_Happy, _SapphiArtChanFacial_Eye_L_Happy);
         if (index_Eye_R_Happy >= 0) _SapphiArtChanRenderer_Face.SetBlendShapeWeight(index_Eye_R_Happy, _SapphiArtChanFacial_Eye_R_Happy);
         if (index_Eye_L_Closed >= 0) _SapphiArtChanRenderer_Face.SetBlendShapeWeight(index_Eye_L_Closed, _SapphiArtChanFacial_Eye_L_Closed);
@@ -264,27 +308,11 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
         if (index_Brow_Sad_L >= 0) _SapphiArtChanRenderer_Brow.SetBlendShapeWeight(index_Brow_Sad_L, _SapphiArtChanFacial_Eyebrow_L_Sad);
         if (index_Brow_Sad_R >= 0) _SapphiArtChanRenderer_Brow.SetBlendShapeWeight(index_Brow_Sad_R, _SapphiArtChanFacial_Eyebrow_R_Sad);
 
-        // 【核心修改】：移除了对 Mouth_E, Mouth_O, Mouth_JawOpen 等口型通道的每帧强制覆盖！
-        // 这样口型控制权就完全交给了 uLipSyncBlendShape 组件。
+        // 口型完全交由 uLipSync 处理，这里绝不干涉
 
         if (index_Mouth_Sad >= 0) _SapphiArtChanRenderer_Face.SetBlendShapeWeight(index_Mouth_Sad, _SapphiArtChanFacial_Mouth_Sad);
         if (index_Mouth_Puff >= 0) _SapphiArtChanRenderer_Face.SetBlendShapeWeight(index_Mouth_Puff, _SapphiArtChanFacial_Mouth_Puff);
         if (index_Mouth_Smile >= 0) _SapphiArtChanRenderer_Face.SetBlendShapeWeight(index_Mouth_Smile, _SapphiArtChanFacial_Mouth_Smile);
-    }
-
-    void Update()
-    {
-        if (Input.GetKeyDown(KeyCode.H))
-        {
-            Debug.Log("测试：强制设置 happy");
-            SetEmotion("happy");
-        }
-
-        if (Input.GetKeyDown(KeyCode.N))
-        {
-            Debug.Log("测试：恢复 neutral");
-            SetEmotion("neutral");
-        }
     }
 
     void LateUpdate()

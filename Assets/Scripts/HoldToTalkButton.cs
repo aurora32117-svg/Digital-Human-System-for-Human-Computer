@@ -64,12 +64,19 @@ public class HoldToTalkButton : MonoBehaviour
         // 注册唤醒词回调
         voiceWake.OnBindAwakeCallBack(OnWakeWordDetected);
 
-        SetStatus("等待唤醒：伯尼斯");
+        SetStatus("等待唤醒：依依");
         voiceWake.StartRecognizer();
     }
 
     private void OnWakeWordDetected(string keyword)
     {
+        // 如果数字人正在说话或播报中，直接忽略唤醒词触发
+        if (npcInteraction != null && npcInteraction.IsSpeaking)
+        {
+            Debug.Log("数字人正在播报，忽略唤醒词。");
+            return;
+        }
+
         // 避免录音或识别过程中重复触发
         if (isRecording || isProcessing)
             return;
@@ -386,13 +393,17 @@ public class HoldToTalkButton : MonoBehaviour
         if (this == null || voiceWake == null)
             return;
 
-        if (isRecording || isProcessing)
+        // 如果依依正在说话、或者正在录音/处理中，绝对不提前重置状态
+        if ((npcInteraction != null && npcInteraction.IsSpeaking) || isRecording || isProcessing)
             return;
 
-        SetStatus("等待唤醒词：伯尼斯");
-        voiceWake.StartRecognizer();
+        SetStatus("等待唤醒：依依");
+        if (voiceWake != null)
+        {
+            voiceWake.StartRecognizer();
+        }
 
-        Debug.Log("重新开启唤醒词监听");
+        Debug.Log("重新开启唤醒词监听，已恢复清晰提示");
     }
 
     private void SetStatus(string message)

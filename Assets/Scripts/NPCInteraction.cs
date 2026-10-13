@@ -1,50 +1,31 @@
-
 using System.Collections;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI; // 引入 UI 命名空间以支持 ScrollRect
 
 public class NPCInteraction : MonoBehaviour
 {
-    // =========================
-    // 百度语音合成
-    // =========================
-
     [Header("百度语音合成")]
     [SerializeField] private BaiduTextToSpeech baiduTTS;
     [SerializeField] private AudioSource voiceAudioSource;
 
     private AudioClip lastGeneratedClip;
 
-    // =========================
-    // 基础引用
-    // =========================
-
     [Header("References")]
     [SerializeField] private DialogueManager dialogueManager;
     [SerializeField] private TMP_InputField inputField;
     [SerializeField] private TMP_Text dialogueText;
 
-    // =========================
-    // 旧动作控制器：暂时保留引用兼容
-    // 当前不控制新模型动作
-    // =========================
+    [Header("自动滚动设置（新增）")]
+    [SerializeField] private ScrollRect scrollRect; // 把右侧的 Scroll View 拖入此处
 
-    [Header("Legacy Action Controller (Optional)")]
+    [Header("Bernice Action Controller")]
     [SerializeField] private BerniceController berniceController;
 
-    // =========================
-    // 新模型表情控制器
-    // 注意：真正的情绪由 DialogueManager 调用 SetEmotion
-    // =========================
-
-    [Header("SapphiArtChan 表情控制")]
-    [SerializeField] private SapphiArtChan_AnimManager emotionController;
+    [Header("Bernice 表情控制")]
+    [SerializeField] private BerniceSixExpressions berniceExpressions;
 
     private string characterName;
-
-    // =========================
-    // 对话设置
-    // =========================
 
     [Header("Settings")]
     [SerializeField] private float typingSpeed = 0.05f;
@@ -53,14 +34,15 @@ public class NPCInteraction : MonoBehaviour
     private int dialogueTurn;
 
     /// <summary>
-    /// 主持稿正在合成或播放时为 true。
-    /// 关键词模块可以读取该状态，避免重复触发。
+    /// 主持稿正在合成/播放时为 true。
+    /// 关键词模块可以读取此状态，避免重复触发。
     /// </summary>
     public bool IsHostScriptBusy { get; private set; }
 
-    // =========================
-    // 初始化
-    // =========================
+    /// <summary>
+    /// 综合判断当前是否正在进行语音播报（普通对话、AI回复或主持稿播放中）
+    /// </summary>
+    public bool IsSpeaking => (voiceAudioSource != null && voiceAudioSource.isPlaying) || IsHostScriptBusy;
 
     private void Start()
     {
@@ -70,54 +52,31 @@ public class NPCInteraction : MonoBehaviour
         if (voiceAudioSource == null)
             voiceAudioSource = GetComponent<AudioSource>();
 
-        if (dialogueManager == null)
-            dialogueManager = FindObjectOfType<DialogueManager>();
+        if (berniceExpressions == null)
+            berniceExpressions = GetComponent<BerniceSixExpressions>();
 
-        if (emotionController == null)
-            emotionController = GetComponent<SapphiArtChan_AnimManager>();
+        if (berniceController == null)
+            berniceController = GetComponent<BerniceController>();
 
-        if (dialogueManager != null &&
-            dialogueManager.npcCharacter != null)
-        {
+        // 统一将角色默认名字设定为“依依”
+        if (dialogueManager != null && dialogueManager.npcCharacter != null && !string.IsNullOrWhiteSpace(dialogueManager.npcCharacter.name))
             characterName = dialogueManager.npcCharacter.name;
-        }
         else
-        {
-            characterName = "SapphiArtChan";
-        }
+            characterName = "依依";
 
-        // 让 DialogueManager 直接控制新模型表情
-        if (dialogueManager != null && emotionController != null)
-        {
-            dialogueManager.emotionController = emotionController;
-        }
-        else
-        {
-            Debug.LogWarning(
-                "请检查 DialogueManager 和 SapphiArtChan_AnimManager 是否已配置。"
-            );
-        }
-
-        // 输入框监听
         if (inputField != null)
         {
             inputField.lineType = TMP_InputField.LineType.SingleLine;
-
             inputField.onEndEdit.RemoveListener(OnEndEditSubmit);
             inputField.onEndEdit.AddListener(OnEndEditSubmit);
         }
 
-        // 初始化时只设置新模型的中性表情
-        if (emotionController != null)
-            emotionController.SetEmotion("neutral");
+        if (berniceController != null)
+            berniceController.SetIdle();
 
-        // 注意：这里不再调用 BerniceSixExpressions。
-        // 旧的 BerniceController 也不再控制新模型动作。
+        if (berniceExpressions != null)
+            berniceExpressions.SetFriendlySmile();
     }
-
-    // =========================
-    // 输入框提交
-    // =========================
 
     private void OnEndEditSubmit(string text)
     {
@@ -134,10 +93,9 @@ public class NPCInteraction : MonoBehaviour
         }
     }
 
-    // =========================
-    // 普通对话
-    // =========================
-
+    /// <summary>
+    /// 原有普通对话入口。未命中主持稿关键词时仍走这里。
+    /// </summary>
     public void SubmitDialogue(string text)
     {
         if (IsHostScriptBusy)
@@ -146,18 +104,21 @@ public class NPCInteraction : MonoBehaviour
             return;
         }
 
-        string message = text != null ? text.Trim() : "";
+        string message = text?.Trim();
 
         if (string.IsNullOrEmpty(message))
             return;
 
         if (dialogueManager == null)
         {
-            Debug.LogError("DialogueManager 未配置。");
+            Debug.LogError("DialogueManager 未配置");
             return;
         }
 
         int currentTurn = ++dialogueTurn;
+
+        if (berniceExpressions != null)
+            berniceExpressions.SetListening();
 
         StopCurrentSpeech();
 
@@ -170,7 +131,6 @@ public class NPCInteraction : MonoBehaviour
             inputField.text = string.Empty;
         }
 
-        // 新模型的情绪由 DialogueManager 直接设置。
         dialogueManager.SendDialogueRequest(
             message,
             (response, action, expression, success) =>
@@ -178,21 +138,14 @@ public class NPCInteraction : MonoBehaviour
                 if (currentTurn != dialogueTurn)
                     return;
 
-                HandleAIResponse(
-                    response,
-                    expression,
-                    success,
-                    currentTurn
-                );
+                HandleAIResponse(response, action, expression, success);
             }
         );
     }
 
-    // =========================
-    // 主持稿直接播报
-    // 不调用 Ollama
-    // =========================
-
+    /// <summary>
+    /// 直接播报预设主持稿，不调用 Ollama。
+    /// </summary>
     public void SpeakHostScript(string script)
     {
         if (string.IsNullOrWhiteSpace(script))
@@ -206,17 +159,13 @@ public class NPCInteraction : MonoBehaviour
 
         if (baiduTTS == null || voiceAudioSource == null)
         {
-            Debug.LogError(
-                "主持稿播报失败：请配置 BaiduTextToSpeech 和 AudioSource。"
-            );
+            Debug.LogError("主持稿播报失败：请配置 BaiduTextToSpeech 和 AudioSource。");
             return;
         }
 
-        // 让之前尚未完成的 Ollama 请求失效
         int currentTurn = ++dialogueTurn;
 
         IsHostScriptBusy = true;
-
         StopCurrentSpeech();
 
         if (loadingIndicator != null)
@@ -225,72 +174,97 @@ public class NPCInteraction : MonoBehaviour
         if (inputField != null)
             inputField.interactable = false;
 
-        // 主持稿采用认真讲解表情
-        if (emotionController != null)
-            emotionController.SetEmotion("thinking");
+        if (berniceController != null)
+            berniceController.SetIdle();
+
+        if (berniceExpressions != null)
+            berniceExpressions.SetExplaining();
 
         if (dialogueText != null)
             dialogueText.text = characterName + "：" + script;
 
-        Debug.Log(
-            "命中主持稿，直接调用百度语音合成，不调用 Ollama。"
-        );
+        // 触发时先把滚动条重置到顶部，准备开始自动匀速滚动
+        if (scrollRect != null)
+            scrollRect.verticalNormalizedPosition = 1f;
 
+        Debug.Log("命中主持稿，开始直接播报；本次不会调用 Ollama。");
         SpeakWithBaidu(script, currentTurn, true);
     }
 
-    // =========================
-    // 处理 AI 返回
-    // =========================
-
     private void HandleAIResponse(
         string response,
-        string emotion,
-        bool success,
-        int currentTurn)
+        string action,
+        string expression,
+        bool success)
     {
-        if (currentTurn != dialogueTurn)
-            return;
-
-        if (loadingIndicator != null)
-            loadingIndicator.SetActive(false);
+        int currentTurn = dialogueTurn;
 
         if (success)
         {
-            // 情绪已经由 DialogueManager 设置到新模型。
-            // 此处不再调用旧模型的表情控制器。
-            Debug.Log("本轮 AI 返回情绪：" + emotion);
-
+            ApplyExpression(expression);
             SpeakWithBaidu(response, currentTurn);
         }
         else
         {
-            if (emotionController != null)
-                emotionController.SetEmotion("neutral");
+            if (berniceController != null)
+                berniceController.SetIdle();
+
+            if (berniceExpressions != null)
+                berniceExpressions.SetFriendlySmile();
         }
 
-        string displayText = success
-            ? characterName + "：" + response
-            : characterName + "：（通讯中断）";
-
         StartCoroutine(
-            TypewriterEffect(displayText, currentTurn)
+            TypewriterEffect(
+                success ? characterName + ":" + response : characterName + ":（通讯中断）",
+                currentTurn
+            )
         );
     }
 
-    // =========================
-    // 打字机效果
-    // =========================
-
-    private IEnumerator TypewriterEffect(
-        string text,
-        int currentTurn)
+    private void ApplyExpression(string expression)
     {
-        if (loadingIndicator != null)
-            loadingIndicator.SetActive(false);
+        if (berniceExpressions == null)
+            return;
 
+        if (string.IsNullOrEmpty(expression))
+        {
+            berniceExpressions.SetFriendlySmile();
+            return;
+        }
+
+        switch (expression.ToLower())
+        {
+            case "friendly_smile":
+                berniceExpressions.SetFriendlySmile();
+                break;
+            case "explaining":
+                berniceExpressions.SetExplaining();
+                break;
+            case "listening":
+                berniceExpressions.SetListening();
+                break;
+            case "questioning":
+                berniceExpressions.SetQuestioning();
+                break;
+            case "reassuring":
+                berniceExpressions.SetReassuring();
+                break;
+            case "farewell":
+                berniceExpressions.SetFarewell();
+                break;
+            default:
+                berniceExpressions.SetFriendlySmile();
+                break;
+        }
+    }
+
+    private IEnumerator TypewriterEffect(string text, int currentTurn)
+    {
         if (inputField != null)
             inputField.interactable = false;
+
+        if (loadingIndicator != null)
+            loadingIndicator.SetActive(false);
 
         string currentText = "";
 
@@ -311,20 +285,11 @@ public class NPCInteraction : MonoBehaviour
             inputField.interactable = true;
     }
 
-    // =========================
-    // 百度语音合成与播放
-    // =========================
-
-    private void SpeakWithBaidu(
-        string text,
-        int turn,
-        bool isHostScript = false)
+    private void SpeakWithBaidu(string text, int turn, bool isHostScript = false)
     {
         if (baiduTTS == null || voiceAudioSource == null)
         {
-            Debug.LogWarning(
-                "百度 TTS 或 AudioSource 未配置。"
-            );
+            Debug.LogWarning("百度TTS或AudioSource未配置");
 
             if (isHostScript)
                 FinishHostScript(turn);
@@ -336,7 +301,7 @@ public class NPCInteraction : MonoBehaviour
         {
             if (clip == null)
             {
-                Debug.LogError("百度没有返回有效语音。");
+                Debug.LogError("百度没有返回有效语音");
 
                 if (isHostScript)
                     FinishHostScript(turn);
@@ -344,7 +309,6 @@ public class NPCInteraction : MonoBehaviour
                 return;
             }
 
-            // 旧请求已经失效时，销毁旧音频
             if (turn != dialogueTurn)
             {
                 Destroy(clip);
@@ -353,44 +317,63 @@ public class NPCInteraction : MonoBehaviour
 
             if (lastGeneratedClip != null)
             {
-                voiceAudioSource.Stop();
-                voiceAudioSource.clip = null;
+                if (voiceAudioSource != null)
+                {
+                    voiceAudioSource.Stop();
+                    voiceAudioSource.clip = null;
+                }
 
                 Destroy(lastGeneratedClip);
                 lastGeneratedClip = null;
             }
 
             lastGeneratedClip = clip;
-
             voiceAudioSource.clip = clip;
             voiceAudioSource.Play();
 
-            Debug.Log(
-                isHostScript
-                    ? "主持稿语音开始播放：" + spokenText
-                    : "数字人语音回复：" + spokenText
-            );
+            Debug.Log(isHostScript
+                ? "主持稿语音开始播放：" + spokenText
+                : "数字人语音回复：" + spokenText);
 
             if (isHostScript)
+            {
+                // 启动像提词器一样的平滑匀速自动滚动
+                StartCoroutine(SmoothAutoScroll(clip.length));
                 StartCoroutine(WaitForHostScriptEnd(turn));
+            }
         });
     }
 
-    // =========================
-    // 等待主持稿播放完成
-    // =========================
-
-    private IEnumerator WaitForHostScriptEnd(int turn)
+    /// <summary>
+    /// 提词器式平滑滚动：根据语音实际总时长，从头（1）匀速滑到底（0）
+    /// </summary>
+    private IEnumerator SmoothAutoScroll(float duration)
     {
-        // 等待音频开始播放，避免异步回调和播放状态检查之间的竞态
-        while (turn == dialogueTurn &&
-               voiceAudioSource != null &&
-               voiceAudioSource.clip != null &&
-               !voiceAudioSource.isPlaying)
+        if (scrollRect == null)
+            yield break;
+
+        float elapsed = 0f;
+        scrollRect.verticalNormalizedPosition = 1f;
+
+        yield return new WaitForSeconds(0.2f);
+        duration = Mathf.Max(0.1f, duration - 0.2f);
+
+        while (elapsed < duration && scrollRect != null && IsHostScriptBusy)
         {
+            elapsed += Time.deltaTime;
+            float progress = Mathf.Clamp01(elapsed / duration);
+            scrollRect.verticalNormalizedPosition = Mathf.Lerp(1f, 0f, progress);
             yield return null;
         }
 
+        if (scrollRect != null)
+        {
+            scrollRect.verticalNormalizedPosition = 0f;
+        }
+    }
+
+    private IEnumerator WaitForHostScriptEnd(int turn)
+    {
         while (turn == dialogueTurn &&
                voiceAudioSource != null &&
                voiceAudioSource.isPlaying)
@@ -400,10 +383,6 @@ public class NPCInteraction : MonoBehaviour
 
         FinishHostScript(turn);
     }
-
-    // =========================
-    // 主持稿结束
-    // =========================
 
     private void FinishHostScript(int turn)
     {
@@ -415,15 +394,11 @@ public class NPCInteraction : MonoBehaviour
         if (inputField != null)
             inputField.interactable = true;
 
-        if (emotionController != null)
-            emotionController.SetEmotion("neutral");
+        if (berniceExpressions != null)
+            berniceExpressions.SetFriendlySmile();
 
         Debug.Log("主持稿播报结束。");
     }
-
-    // =========================
-    // 停止并清理当前音频
-    // =========================
 
     private void StopCurrentSpeech()
     {
@@ -439,10 +414,6 @@ public class NPCInteraction : MonoBehaviour
             lastGeneratedClip = null;
         }
     }
-
-    // =========================
-    // 销毁时清理
-    // =========================
 
     private void OnDestroy()
     {

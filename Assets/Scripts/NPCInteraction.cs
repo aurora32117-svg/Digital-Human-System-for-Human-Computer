@@ -1,7 +1,7 @@
 using System.Collections;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI; // 引入 UI 命名空间以支持 ScrollRect
+using UnityEngine.UI;
 
 public class NPCInteraction : MonoBehaviour
 {
@@ -16,8 +16,8 @@ public class NPCInteraction : MonoBehaviour
     [SerializeField] private TMP_InputField inputField;
     [SerializeField] private TMP_Text dialogueText;
 
-    [Header("自动滚动设置（新增）")]
-    [SerializeField] private ScrollRect scrollRect; // 把右侧的 Scroll View 拖入此处
+    [Header("自动滚动设置")]
+    [SerializeField] private ScrollRect scrollRect;
 
     [Header("Bernice Action Controller")]
     [SerializeField] private BerniceController berniceController;
@@ -33,15 +33,8 @@ public class NPCInteraction : MonoBehaviour
 
     private int dialogueTurn;
 
-    /// <summary>
-    /// 主持稿正在合成/播放时为 true。
-    /// 关键词模块可以读取此状态，避免重复触发。
-    /// </summary>
     public bool IsHostScriptBusy { get; private set; }
 
-    /// <summary>
-    /// 综合判断当前是否正在进行语音播报（普通对话、AI回复或主持稿播放中）
-    /// </summary>
     public bool IsSpeaking => (voiceAudioSource != null && voiceAudioSource.isPlaying) || IsHostScriptBusy;
 
     private void Start()
@@ -58,11 +51,9 @@ public class NPCInteraction : MonoBehaviour
         if (berniceController == null)
             berniceController = GetComponent<BerniceController>();
 
-        // 游戏启动时默认隐藏 Loading
         if (loadingIndicator != null)
             loadingIndicator.SetActive(false);
 
-        // 统一将角色默认名字设定为“依依”
         if (dialogueManager != null && dialogueManager.npcCharacter != null && !string.IsNullOrWhiteSpace(dialogueManager.npcCharacter.name))
             characterName = dialogueManager.npcCharacter.name;
         else
@@ -71,6 +62,7 @@ public class NPCInteraction : MonoBehaviour
         if (inputField != null)
         {
             inputField.lineType = TMP_InputField.LineType.SingleLine;
+            inputField.interactable = true;
             inputField.onEndEdit.RemoveListener(OnEndEditSubmit);
             inputField.onEndEdit.AddListener(OnEndEditSubmit);
         }
@@ -84,12 +76,11 @@ public class NPCInteraction : MonoBehaviour
 
     private void OnEndEditSubmit(string text)
     {
-        if (Input.GetKeyDown(KeyCode.Return) ||
-            Input.GetKeyDown(KeyCode.KeypadEnter))
+        if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
         {
             SubmitDialogue(text);
 
-            if (inputField != null && !IsHostScriptBusy)
+            if (inputField != null)
             {
                 inputField.ActivateInputField();
                 inputField.Select();
@@ -98,20 +89,17 @@ public class NPCInteraction : MonoBehaviour
     }
 
     /// <summary>
-    /// 原有普通对话入口。未命中主持稿关键词时仍走这里。
+    /// 文字输入提交入口：无论当前是否在播报主持稿，立刻强制打断并处理文字
     /// </summary>
     public void SubmitDialogue(string text)
     {
-        if (IsHostScriptBusy)
-        {
-            Debug.Log("主持稿正在播放，暂不提交普通对话。");
-            return;
-        }
-
         string message = text?.Trim();
 
         if (string.IsNullOrEmpty(message))
             return;
+
+        // 强行打断当前所有播报与主持稿状态
+        ForceInterrupt();
 
         if (dialogueManager == null)
         {
@@ -123,8 +111,6 @@ public class NPCInteraction : MonoBehaviour
 
         if (berniceExpressions != null)
             berniceExpressions.SetListening();
-
-        StopCurrentSpeech();
 
         if (loadingIndicator != null)
             loadingIndicator.SetActive(true);
@@ -148,36 +134,23 @@ public class NPCInteraction : MonoBehaviour
     }
 
     /// <summary>
-    /// 直接播报预设主持稿，不调用 Ollama。
+    /// 播报主持稿方法
     /// </summary>
     public void SpeakHostScript(string script)
     {
         if (string.IsNullOrWhiteSpace(script))
             return;
 
-        if (IsHostScriptBusy)
-        {
-            Debug.Log("主持稿正在播放，忽略重复触发。");
-            return;
-        }
-
-        if (baiduTTS == null || voiceAudioSource == null)
-        {
-            Debug.LogError("主持稿播报失败：请配置 BaiduTextToSpeech 和 AudioSource。");
-            return;
-        }
+        ForceInterrupt();
 
         int currentTurn = ++dialogueTurn;
-
         IsHostScriptBusy = true;
-        StopCurrentSpeech();
 
-        // 1. 命中主持稿时，立即开启 Loading
         if (loadingIndicator != null)
             loadingIndicator.SetActive(true);
 
         if (inputField != null)
-            inputField.interactable = false;
+            inputField.interactable = true; // 保持输入框可交互，允许随时输入打断
 
         if (berniceController != null)
             berniceController.SetIdle();
@@ -185,23 +158,17 @@ public class NPCInteraction : MonoBehaviour
         if (berniceExpressions != null)
             berniceExpressions.SetExplaining();
 
-        // 2. 主持稿文字先保持为空，等语音合成好、准备播报时再呈现
         if (dialogueText != null)
             dialogueText.text = "";
 
-        // 触发时先把滚动条重置到顶部，准备开始自动匀速滚动
         if (scrollRect != null)
             scrollRect.verticalNormalizedPosition = 1f;
 
-        Debug.Log("命中主持稿，开始请求百度语音合成（显示 Loading，等待音频返回...）。");
+        Debug.Log("请求播报主持稿，开始百度语音合成...");
         SpeakWithBaidu(script, currentTurn, true);
     }
 
-    private void HandleAIResponse(
-        string response,
-        string action,
-        string expression,
-        bool success)
+    private void HandleAIResponse(string response, string action, string expression, bool success)
     {
         int currentTurn = dialogueTurn;
 
@@ -269,9 +236,6 @@ public class NPCInteraction : MonoBehaviour
 
     private IEnumerator TypewriterEffect(string text, int currentTurn)
     {
-        if (inputField != null)
-            inputField.interactable = false;
-
         if (loadingIndicator != null)
             loadingIndicator.SetActive(false);
 
@@ -290,7 +254,7 @@ public class NPCInteraction : MonoBehaviour
             yield return new WaitForSeconds(typingSpeed);
         }
 
-        if (inputField != null && !IsHostScriptBusy)
+        if (inputField != null)
             inputField.interactable = true;
     }
 
@@ -311,7 +275,6 @@ public class NPCInteraction : MonoBehaviour
 
         baiduTTS.Speak(text, (clip, spokenText) =>
         {
-            // 3. 百度语音合成返回、音频准备就绪的瞬间：立刻关闭 Loading
             if (loadingIndicator != null)
                 loadingIndicator.SetActive(false);
 
@@ -331,7 +294,6 @@ public class NPCInteraction : MonoBehaviour
                 return;
             }
 
-            // 4. 如果是主持稿，在此处（音频就绪、准备开播的瞬间）才把主持稿文本正式显示出来！
             if (isHostScript && dialogueText != null)
             {
                 dialogueText.text = characterName + "：" + text;
@@ -359,17 +321,13 @@ public class NPCInteraction : MonoBehaviour
 
             if (isHostScript)
             {
-                // 启动像提词器一样的平滑匀速自动滚动
-                StartCoroutine(SmoothAutoScroll(clip.length));
+                StartCoroutine(SmoothAutoScroll(clip.length, turn));
                 StartCoroutine(WaitForHostScriptEnd(turn));
             }
         });
     }
 
-    /// <summary>
-    /// 提词器式平滑滚动：根据语音实际总时长，从头（1）匀速滑到底（0）
-    /// </summary>
-    private IEnumerator SmoothAutoScroll(float duration)
+    private IEnumerator SmoothAutoScroll(float duration, int turn)
     {
         if (scrollRect == null)
             yield break;
@@ -382,13 +340,16 @@ public class NPCInteraction : MonoBehaviour
 
         while (elapsed < duration && scrollRect != null && IsHostScriptBusy)
         {
+            if (turn != dialogueTurn)
+                yield break;
+
             elapsed += Time.deltaTime;
             float progress = Mathf.Clamp01(elapsed / duration);
             scrollRect.verticalNormalizedPosition = Mathf.Lerp(1f, 0f, progress);
             yield return null;
         }
 
-        if (scrollRect != null)
+        if (scrollRect != null && turn == dialogueTurn)
         {
             scrollRect.verticalNormalizedPosition = 0f;
         }
@@ -422,8 +383,14 @@ public class NPCInteraction : MonoBehaviour
         Debug.Log("主持稿播报结束。");
     }
 
-    private void StopCurrentSpeech()
+    /// <summary>
+    /// 全局强行打断方法：瞬间清除主持稿占用状态、停止声音与协程
+    /// </summary>
+    public void ForceInterrupt()
     {
+        dialogueTurn++;
+        StopAllCoroutines();
+
         if (voiceAudioSource != null)
         {
             voiceAudioSource.Stop();
@@ -435,6 +402,19 @@ public class NPCInteraction : MonoBehaviour
             Destroy(lastGeneratedClip);
             lastGeneratedClip = null;
         }
+
+        IsHostScriptBusy = false;
+
+        if (loadingIndicator != null)
+            loadingIndicator.SetActive(false);
+
+        if (inputField != null)
+            inputField.interactable = true;
+
+        if (berniceExpressions != null)
+            berniceExpressions.SetFriendlySmile();
+
+        Debug.Log("【全局强行打断】已解除主持稿占用，清空当前语音与状态。");
     }
 
     private void OnDestroy()
@@ -442,6 +422,6 @@ public class NPCInteraction : MonoBehaviour
         if (inputField != null)
             inputField.onEndEdit.RemoveListener(OnEndEditSubmit);
 
-        StopCurrentSpeech();
+        ForceInterrupt();
     }
 }

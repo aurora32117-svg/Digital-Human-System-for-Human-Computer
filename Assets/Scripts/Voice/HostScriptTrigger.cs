@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -24,11 +23,6 @@ public class HostScriptTrigger : MonoBehaviour
     private List<HostScriptEntry> hostScripts =
         new List<HostScriptEntry>();
 
-    /// <summary>
-    /// 处理百度语音识别得到的文字。
-    /// 命中关键词：播放主持稿。
-    /// 未命中关键词：进入原有对话流程。
-    /// </summary>
     public void ProcessRecognizedText(string recognizedText)
     {
         if (string.IsNullOrWhiteSpace(recognizedText))
@@ -37,13 +31,6 @@ public class HostScriptTrigger : MonoBehaviour
         if (npcInteraction == null)
         {
             Debug.LogError("HostScriptTrigger：未绑定 NPCInteraction。");
-            return;
-        }
-
-        // 主持稿正在播放时，不处理新的语音，避免打断和重叠。
-        if (npcInteraction.IsHostScriptBusy)
-        {
-            Debug.Log("主持稿正在播放，忽略本次识别结果。");
             return;
         }
 
@@ -80,7 +67,7 @@ public class HostScriptTrigger : MonoBehaviour
             }
         }
 
-        // 没有命中关键词，保持原有 Ollama 对话流程。
+        // 没有命中关键词，作为普通对话提交
         npcInteraction.SubmitDialogue(recognizedText);
     }
 }

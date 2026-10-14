@@ -23,15 +23,20 @@ public class HostScriptTrigger : MonoBehaviour
     private List<HostScriptEntry> hostScripts =
         new List<HostScriptEntry>();
 
-    public void ProcessRecognizedText(string recognizedText)
+    /// <summary>
+    /// 处理识别到的文字（无论是语音识别还是文字输入），
+    /// 命中关键词：直接播放主持稿（不调用Ollama）。
+    /// 未命中关键词：返回 false，由调用方决定是否走普通对话。
+    /// </summary>
+    public bool TryTriggerHostScript(string inputtext)
     {
-        if (string.IsNullOrWhiteSpace(recognizedText))
-            return;
+        if (string.IsNullOrWhiteSpace(inputtext))
+            return false;
 
         if (npcInteraction == null)
         {
             Debug.LogError("HostScriptTrigger：未绑定 NPCInteraction。");
-            return;
+            return false;
         }
 
         foreach (HostScriptEntry entry in hostScripts)
@@ -55,19 +60,29 @@ public class HostScriptTrigger : MonoBehaviour
                 if (keyword.Length == 0)
                     continue;
 
-                if (recognizedText.IndexOf(
+                if (inputtext.IndexOf(
                     keyword,
                     StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     Debug.Log("命中主持稿关键词：" + keyword);
 
+                    // 强制打断当前播放，直接播放主持稿
                     npcInteraction.SpeakHostScript(entry.script);
-                    return;
+                    return true;
                 }
             }
         }
 
+        return false;
+    }
+
+    // 兼容原有的 ProcessRecognizedText
+    public void ProcessRecognizedText(string recognizedText)
+    {
+        if (TryTriggerHostScript(recognizedText))
+            return;
+
         // 没有命中关键词，作为普通对话提交
-        npcInteraction.SubmitDialogue(recognizedText);
+        npcInteraction.SubmitDialogueWithoutCheck(recognizedText);
     }
 }

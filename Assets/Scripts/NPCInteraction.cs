@@ -15,6 +15,7 @@ public class NPCInteraction : MonoBehaviour
     [SerializeField] private DialogueManager dialogueManager;
     [SerializeField] private TMP_InputField inputField;
     [SerializeField] private TMP_Text dialogueText;
+    [SerializeField] private HostScriptTrigger hostScriptTrigger; // 绑定关键词触发器
 
     [Header("自动滚动设置")]
     [SerializeField] private ScrollRect scrollRect;
@@ -50,6 +51,9 @@ public class NPCInteraction : MonoBehaviour
 
         if (berniceController == null)
             berniceController = GetComponent<BerniceController>();
+
+        if (hostScriptTrigger == null)
+            hostScriptTrigger = GetComponent<HostScriptTrigger>();
 
         if (loadingIndicator != null)
             loadingIndicator.SetActive(false);
@@ -89,7 +93,7 @@ public class NPCInteraction : MonoBehaviour
     }
 
     /// <summary>
-    /// 文字输入提交入口：无论当前是否在播报主持稿，立刻强制打断并处理文字
+    /// 文字输入入口：优先检测是否包含主持稿关键词，若命中则直接播主持稿，不走大模型；否则走 Ollama
     /// </summary>
     public void SubmitDialogue(string text)
     {
@@ -98,7 +102,31 @@ public class NPCInteraction : MonoBehaviour
         if (string.IsNullOrEmpty(message))
             return;
 
-        // 强行打断当前所有播报与主持稿状态
+        // 1. 先用 HostScriptTrigger 检查文字是否包含主持稿关键词
+        if (hostScriptTrigger != null && hostScriptTrigger.TryTriggerHostScript(message))
+        {
+            // 命中关键词并已在 TryTriggerHostScript 中触发了主持稿播放，清空输入框并返回
+            if (inputField != null)
+            {
+                inputField.text = string.Empty;
+            }
+            return;
+        }
+
+        // 2. 未命中关键词，走普通 Ollama 对话流程
+        SubmitDialogueWithoutCheck(message);
+    }
+
+    /// <summary>
+    /// 纯大模型对话提交（不经过关键词检查）
+    /// </summary>
+    public void SubmitDialogueWithoutCheck(string text)
+    {
+        string message = text?.Trim();
+
+        if (string.IsNullOrEmpty(message))
+            return;
+
         ForceInterrupt();
 
         if (dialogueManager == null)
@@ -150,7 +178,7 @@ public class NPCInteraction : MonoBehaviour
             loadingIndicator.SetActive(true);
 
         if (inputField != null)
-            inputField.interactable = true; // 保持输入框可交互，允许随时输入打断
+            inputField.interactable = true;
 
         if (berniceController != null)
             berniceController.SetIdle();
@@ -383,9 +411,6 @@ public class NPCInteraction : MonoBehaviour
         Debug.Log("主持稿播报结束。");
     }
 
-    /// <summary>
-    /// 全局强行打断方法：瞬间清除主持稿占用状态、停止声音与协程
-    /// </summary>
     public void ForceInterrupt()
     {
         dialogueTurn++;

@@ -1,10 +1,10 @@
-﻿using UnityEngine;
+﻿using System.Collections;
+using UnityEngine;
 
 public class SapphiArtChan_AnimManager : MonoBehaviour
 {
     private Animator _SapphiArtChanAnimator;
-    private string _SapphiArtChanAnimation = "neutral";
-    private string _SapphiArtChanLastAnimation = null;
+    private Coroutine animResetCoroutine; // 用于自动切回 neutral 的协程
 
     private SkinnedMeshRenderer _SapphiArtChanRenderer_Face;
     private SkinnedMeshRenderer _SapphiArtChanRenderer_Brow;
@@ -34,6 +34,9 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
     [Header("自动情绪设置")]
     [SerializeField] private bool _useAutomaticEmotion = false;
     [SerializeField] private float emotionTransitionSpeed = 120f;
+
+    [Header("动作自动切回 Idle 的持续时间（秒）")]
+    [SerializeField] private float actionDuration = 2.5f; // 可根据动作实际长度在 Inspector 中调整
 
     // 权重变量
     private float _SapphiArtChanFacial_Eye_L_Happy = 0f;
@@ -142,7 +145,7 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
         return -1;
     }
 
-    // ================= 核心：根据关键词切动作 =================
+    // ================= 核心：纯代码控制动作切换与强制刷新 =================
     public void PlayAnimationByKeyword(string textContent)
     {
         if (string.IsNullOrEmpty(textContent)) return;
@@ -169,49 +172,44 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
             targetAnim = "thinking";
         }
 
-        if (_SapphiArtChanAnimation != targetAnim)
+        // 1. 如果之前有正在倒计时回正的协程，先停掉它
+        if (animResetCoroutine != null)
         {
-            _SapphiArtChanLastAnimation = _SapphiArtChanAnimation;
-            _SapphiArtChanAnimation = targetAnim;
-            SetAnimation();
+            StopCoroutine(animResetCoroutine);
+            animResetCoroutine = null;
+        }
+
+        if (_SapphiArtChanAnimator != null)
+        {
+            // 2. 【强制刷新】：每次触发新动作前，先瞬间切回 neutral，确保能重新触发播放
+            _SapphiArtChanAnimator.Play("neutral");
+
+            // 3. 如果目标不是 neutral，则播放目标动作，并开启自动回正计时
+            if (targetAnim != "neutral")
+            {
+                _SapphiArtChanAnimator.Play(targetAnim);
+                animResetCoroutine = StartCoroutine(ResetAnimationRoutine(actionDuration));
+                Debug.Log("【代码强行切到动作】：" + targetAnim);
+            }
+            else
+            {
+                Debug.Log("【代码保持 Idle 状态】");
+            }
         }
     }
 
-    void SetAllAnimationFlagsToFalse()
+    private IEnumerator ResetAnimationRoutine(float delay)
     {
-        if (_SapphiArtChanAnimator == null) return;
+        yield return new WaitForSeconds(delay);
 
-        _SapphiArtChanAnimator.SetBool("param_toidle", false);
-        _SapphiArtChanAnimator.SetBool("param_toagree", false);
-        _SapphiArtChanAnimator.SetBool("param_tothinking", false);
-        _SapphiArtChanAnimator.SetBool("param_towaving", false);
-        _SapphiArtChanAnimator.SetBool("param_tobowing", false);
-    }
-
-    void SetAnimation()
-    {
-        if (_SapphiArtChanAnimator == null) return;
-
-        SetAllAnimationFlagsToFalse();
-
-        switch (_SapphiArtChanAnimation)
+        // 4. 动作时间一到，代码强行切回 neutral 状态
+        if (_SapphiArtChanAnimator != null)
         {
-            case "neutral":
-                _SapphiArtChanAnimator.SetBool("param_toidle", true);
-                break;
-            case "agree":
-                _SapphiArtChanAnimator.SetBool("param_toagree", true);
-                break;
-            case "thinking":
-                _SapphiArtChanAnimator.SetBool("param_tothinking", true);
-                break;
-            case "Waving":
-                _SapphiArtChanAnimator.SetBool("param_towaving", true);
-                break;
-            case "Bowing":
-                _SapphiArtChanAnimator.SetBool("param_tobowing", true);
-                break;
+            _SapphiArtChanAnimator.Play("neutral");
         }
+        animResetCoroutine = null;
+
+        Debug.Log("【动作播放完毕】已由代码自动切回 neutral (Idle) 状态。");
     }
 
     // ================= 情绪与面部控制 =================
@@ -307,8 +305,6 @@ public class SapphiArtChan_AnimManager : MonoBehaviour
         if (index_Brow_Anger_R >= 0) _SapphiArtChanRenderer_Brow.SetBlendShapeWeight(index_Brow_Anger_R, _SapphiArtChanFacial_Eyebrow_R_Angry);
         if (index_Brow_Sad_L >= 0) _SapphiArtChanRenderer_Brow.SetBlendShapeWeight(index_Brow_Sad_L, _SapphiArtChanFacial_Eyebrow_L_Sad);
         if (index_Brow_Sad_R >= 0) _SapphiArtChanRenderer_Brow.SetBlendShapeWeight(index_Brow_Sad_R, _SapphiArtChanFacial_Eyebrow_R_Sad);
-
-        // 口型完全交由 uLipSync 处理，这里绝不干涉
 
         if (index_Mouth_Sad >= 0) _SapphiArtChanRenderer_Face.SetBlendShapeWeight(index_Mouth_Sad, _SapphiArtChanFacial_Mouth_Sad);
         if (index_Mouth_Puff >= 0) _SapphiArtChanRenderer_Face.SetBlendShapeWeight(index_Mouth_Puff, _SapphiArtChanFacial_Mouth_Puff);

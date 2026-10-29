@@ -1,3 +1,4 @@
+
 using System.Collections;
 using TMPro;
 using UnityEngine;
@@ -20,12 +21,6 @@ public class NPCInteraction : MonoBehaviour
     [Header("自动滚动设置")]
     [SerializeField] private ScrollRect scrollRect;
 
-    [Header("Bernice Action Controller")]
-    [SerializeField] private BerniceController berniceController;
-
-    [Header("Bernice 表情控制")]
-    [SerializeField] private BerniceSixExpressions berniceExpressions;
-
     private string characterName;
 
     [Header("Settings")]
@@ -46,12 +41,6 @@ public class NPCInteraction : MonoBehaviour
         if (voiceAudioSource == null)
             voiceAudioSource = GetComponent<AudioSource>();
 
-        if (berniceExpressions == null)
-            berniceExpressions = GetComponent<BerniceSixExpressions>();
-
-        if (berniceController == null)
-            berniceController = GetComponent<BerniceController>();
-
         if (hostScriptTrigger == null)
             hostScriptTrigger = GetComponent<HostScriptTrigger>();
 
@@ -61,7 +50,7 @@ public class NPCInteraction : MonoBehaviour
         if (dialogueManager != null && dialogueManager.npcCharacter != null && !string.IsNullOrWhiteSpace(dialogueManager.npcCharacter.name))
             characterName = dialogueManager.npcCharacter.name;
         else
-            characterName = "依依";
+            characterName = "妮妮";
 
         if (inputField != null)
         {
@@ -70,12 +59,6 @@ public class NPCInteraction : MonoBehaviour
             inputField.onEndEdit.RemoveListener(OnEndEditSubmit);
             inputField.onEndEdit.AddListener(OnEndEditSubmit);
         }
-
-        if (berniceController != null)
-            berniceController.SetIdle();
-
-        if (berniceExpressions != null)
-            berniceExpressions.SetFriendlySmile();
     }
 
     private void OnEndEditSubmit(string text)
@@ -93,7 +76,7 @@ public class NPCInteraction : MonoBehaviour
     }
 
     /// <summary>
-    /// 文字输入入口：优先检测是否包含主持稿关键词，若命中则直接播主持稿，不走大模型；否则走 Ollama
+    /// 文字输入入口：优先检测是否包含主持稿关键词，命中则直接播放主持稿，不走大模型；否则走 Ollama
     /// </summary>
     public void SubmitDialogue(string text)
     {
@@ -118,7 +101,7 @@ public class NPCInteraction : MonoBehaviour
     }
 
     /// <summary>
-    /// 纯大模型对话提交（不经过关键词检查）
+    /// 直接大模型对话提交（不经过关键词检查）
     /// </summary>
     public void SubmitDialogueWithoutCheck(string text)
     {
@@ -136,9 +119,6 @@ public class NPCInteraction : MonoBehaviour
         }
 
         int currentTurn = ++dialogueTurn;
-
-        if (berniceExpressions != null)
-            berniceExpressions.SetListening();
 
         if (loadingIndicator != null)
             loadingIndicator.SetActive(true);
@@ -162,7 +142,7 @@ public class NPCInteraction : MonoBehaviour
     }
 
     /// <summary>
-    /// 播报主持稿方法
+    /// 播放主持稿方法
     /// </summary>
     public void SpeakHostScript(string script)
     {
@@ -180,19 +160,13 @@ public class NPCInteraction : MonoBehaviour
         if (inputField != null)
             inputField.interactable = true;
 
-        if (berniceController != null)
-            berniceController.SetIdle();
-
-        if (berniceExpressions != null)
-            berniceExpressions.SetExplaining();
-
         if (dialogueText != null)
             dialogueText.text = "";
 
         if (scrollRect != null)
             scrollRect.verticalNormalizedPosition = 1f;
 
-        Debug.Log("请求播报主持稿，开始百度语音合成...");
+        Debug.Log("请求播放主持稿，开始百度语音合成...");
         SpeakWithBaidu(script, currentTurn, true);
     }
 
@@ -202,64 +176,20 @@ public class NPCInteraction : MonoBehaviour
 
         if (success)
         {
-            ApplyExpression(expression);
             SpeakWithBaidu(response, currentTurn);
         }
         else
         {
             if (loadingIndicator != null)
                 loadingIndicator.SetActive(false);
-
-            if (berniceController != null)
-                berniceController.SetIdle();
-
-            if (berniceExpressions != null)
-                berniceExpressions.SetFriendlySmile();
         }
 
         StartCoroutine(
             TypewriterEffect(
-                success ? characterName + ":" + response : characterName + ":（通讯中断）",
+                success ? characterName + ":" + response : characterName + ":通信中断",
                 currentTurn
             )
         );
-    }
-
-    private void ApplyExpression(string expression)
-    {
-        if (berniceExpressions == null)
-            return;
-
-        if (string.IsNullOrEmpty(expression))
-        {
-            berniceExpressions.SetFriendlySmile();
-            return;
-        }
-
-        switch (expression.ToLower())
-        {
-            case "friendly_smile":
-                berniceExpressions.SetFriendlySmile();
-                break;
-            case "explaining":
-                berniceExpressions.SetExplaining();
-                break;
-            case "listening":
-                berniceExpressions.SetListening();
-                break;
-            case "questioning":
-                berniceExpressions.SetQuestioning();
-                break;
-            case "reassuring":
-                berniceExpressions.SetReassuring();
-                break;
-            case "farewell":
-                berniceExpressions.SetFarewell();
-                break;
-            default:
-                berniceExpressions.SetFriendlySmile();
-                break;
-        }
     }
 
     private IEnumerator TypewriterEffect(string text, int currentTurn)
@@ -405,10 +335,7 @@ public class NPCInteraction : MonoBehaviour
         if (inputField != null)
             inputField.interactable = true;
 
-        if (berniceExpressions != null)
-            berniceExpressions.SetFriendlySmile();
-
-        Debug.Log("主持稿播报结束。");
+        Debug.Log("主持稿播放结束！");
     }
 
     public void ForceInterrupt()
@@ -436,10 +363,7 @@ public class NPCInteraction : MonoBehaviour
         if (inputField != null)
             inputField.interactable = true;
 
-        if (berniceExpressions != null)
-            berniceExpressions.SetFriendlySmile();
-
-        Debug.Log("【全局强行打断】已解除主持稿占用，清空当前语音与状态。");
+        Debug.Log("已强制打断，已解除主持稿占用，清空当前语音与状态。");
     }
 
     private void OnDestroy()
